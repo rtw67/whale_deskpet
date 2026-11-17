@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """追鼠标：她朝你的鼠标指针跑，追到了开心一下接着追；玩一阵就累了，打个哈欠坐下歇会儿。
 
+开始前先倒数几秒（伸个懒腰热身，气泡里 3、2、1），给你把手放回鼠标上的时间。
 点她一下 = 你抓到她了，游戏结束。
-配置（play 段）：chase_seconds 玩多久会累（默认 45）
+配置（play 段）：chase_seconds 玩多久会累（默认 45，不算倒数）、chase_ready 倒数几秒（默认 3）
 """
 
+import math
 import time
 
 from deskpet.behavior import HOP_AIR, HOP_TICKS, hop_pose
@@ -26,7 +28,9 @@ class Play:
     def __init__(self, pet, cfg):
         self.pet = pet
         self.duration = float(cfg.get("chase_seconds", 45))
-        self.phase = "chase"           # chase / caught / tired / rest / done
+        self.ready = float(cfg.get("chase_ready", 3))
+        self.phase = "ready"           # ready / chase / caught / tired / rest / done
+        self.count = None              # 倒数到几了（换数字时才冒新气泡）
         self.phase_until = 0.0
         self.dir = 1
         self.far = False
@@ -39,10 +43,12 @@ class Play:
     # ------------------------------------------------------------------ 生命周期
     def start(self):
         now = time.time()
-        self.end_at = now + self.duration
         self.x, self.y = float(self.pet.root.winfo_x()), float(self.pet.root.winfo_y())
         self.alive = True
-        self.pet.say("来追我呀——不对，是我来追你！", 3, fun=True)
+        if self.ready > 0:
+            self.phase, self.phase_until = "ready", now + self.ready
+        else:
+            self._go(now)
         self.pet.root.after(MOVE_MS, self._move)
 
     def stop(self):
@@ -55,6 +61,15 @@ class Play:
 
     # ------------------------------------------------------------------ 每帧
     def step(self, now, t):
+        if self.phase == "ready":
+            left = math.ceil(self.phase_until - now)
+            if left > 0:
+                if left != self.count:
+                    self.count = left
+                    first = "我数到一就来抓你哦～\n" if left == math.ceil(self.ready) else ""
+                    self.pet.say("%s%d…" % (first, left), 1.2, fun=True)
+                return ("stretch" if "stretch" in self.pet.skin else "idle", False, 6)
+            self._go(now)
         # 到点就累 —— 不管正在追还是正在开心（之前只在「追」里判断，指针不动时会一直玩下去）
         if self.phase in ("chase", "caught") and now >= self.end_at:
             self._tired(now)
@@ -82,6 +97,15 @@ class Play:
         return None
 
     # ------------------------------------------------------------------ 内部
+    def _go(self, now):
+        """倒数完了：开始追，玩多久从这会儿算起。
+        指针还在她身边（刚从菜单点的「追鼠标」，鼠标就在她旁边）的话，先等它跑远点再追，
+        不然一开始就「抓到了」。"""
+        self.phase = "chase"
+        self.end_at = now + self.duration
+        self.wait_away = True
+        self.pet.say("开始！我来抓你啦——", 2, fun=True)
+
     def _tired(self, now, caught_by_you=False):
         self.alive = False
         self.phase = "tired"
