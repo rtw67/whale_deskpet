@@ -20,9 +20,10 @@
             返回 (表情, 是否镜像, 帧速度)；返回 None 表示玩完了
         def stop(self): ...                      # 被打断（来提醒了），收拾干净
         def on_click(self): ...                  # 可选：玩的时候你点了她
+        uses_menu = True                         # 可选：玩法自己要弹泡泡菜单（猜拳出拳），菜单开着不算打断
 
     玩法里要挪她的窗口用 move_pet(pet, x, y)；要说话用 pet.say(文字, 秒数, fun=True)
-    —— fun=True 的气泡不算「有事」，不会把游戏本身打断。
+    —— fun=True 的气泡不算「有事」，不会把游戏本身打断。开始前要倒数用 Countdown。
 
 配置（config.json 的 play 段，默认值见 deskpet/config.py）：
     enabled          true         关掉就不再邀请
@@ -34,6 +35,7 @@
 
 import ctypes
 import importlib
+import math
 import os
 import pkgutil
 import random
@@ -77,6 +79,37 @@ def move_pet(pet, x, y):
     pet.root.geometry("+%d+%d" % (x, y))
     pet.place_bubble()
     return x, y
+
+
+class Countdown:
+    """开始前倒数（3、2、1…开始！），给你把手放回鼠标上的时间。
+
+        self.cd = Countdown(pet, 3, first="我数到一就开始哦～")
+        每帧：if self.cd.step(now): return (热身的表情…)   —— True = 还在倒数
+    """
+
+    def __init__(self, pet, seconds=3, first="", go="开始！"):
+        self.pet, self.seconds, self.first, self.go = pet, float(seconds), first, go
+        self.until = None
+        self.count = None
+        self.done = self.seconds <= 0
+
+    def step(self, now):
+        if self.done:
+            return False
+        if self.until is None:
+            self.until = now + self.seconds
+        left = math.ceil(self.until - now)
+        if left > 0:
+            if left != self.count:
+                head = self.first + "\n" if self.first and self.count is None else ""
+                self.count = left
+                self.pet.say("%s%d…" % (head, left), 1.2, fun=True)
+            return True
+        self.done = True
+        if self.go:
+            self.pet.say(self.go, 2, fun=True)
+        return False
 
 
 class PlayManager:

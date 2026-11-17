@@ -18,7 +18,12 @@
     "chance": 0.35,
     "cooldown_minutes": 60,
     "invite_seconds": 25,
-    "chase_seconds": 45
+    "chase_seconds": 45,
+    "chase_ready": 3,
+    "freeze_seconds": 60,
+    "flee_seconds": 30,
+    "rice_seconds": 40,
+    "ball_seconds": 90
   },
   "water": {"enabled": false, "every_minutes": 60},
   "chat": {"enabled": false, "backend": "claude", "model": "sonnet"}

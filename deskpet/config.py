@@ -32,6 +32,11 @@ DEFAULTS = {
         "cooldown_minutes": 60,
         "invite_seconds": 25,
         "chase_seconds": 45,
+        "chase_ready": 3,          # 追鼠标 / 抓住她 / 接白饭开始前倒数几秒
+        "freeze_seconds": 60,      # 木头人一局最多多久
+        "flee_seconds": 30,        # 抓住她一局多久
+        "rice_seconds": 40,        # 接白饭一局多久
+        "ball_seconds": 90,        # 颠球最长多久
     },
 }
 

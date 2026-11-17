@@ -13,7 +13,14 @@
 - **提醒**：任何程序往本地端口发一行 JSON，她就冒气泡；点她看详情，右键「消息」能翻看最近 15 条。
 - **举牌**：扩展可以让她举红牌 / 二维码牌，直到你处理完（比如"有任务分配给你，点我确认"）。
 - **待机**：发呆、眨眼、伸懒腰、打哈欠、挥手、摸鱼、跳舞……隔一阵在「家」附近溜达：随机几个落脚点、走一段歇一下，走法（走、背手踱步、小跳、翻滚）和路线每段都不一样，偶尔横穿屏幕「路过」。
-- **一起玩**：闲得久了会邀请你玩「追鼠标」或「捉迷藏」（她从屏幕边探头，缩回去之前点到她算捉到）；也可以右键「玩」主动开始。玩法是插件，可以自己加。
+- **一起玩**：闲得久了会邀请你玩一局，也可以右键「玩」主动开始。玩法是插件，可以自己加。现在有：
+  - 追鼠标：她追你的鼠标
+  - 捉迷藏：她从屏幕边探头，缩回去之前点到她算捉到
+  - 木头人：她数数时偷偷靠近，回头时鼠标不许动，甩太快会被她听到
+  - 抓住她：她躲着鼠标跑，逼急了会翻滚闪开，限时点到她
+  - 接白饭：左右挪鼠标指挥她接掉下来的白饭和小鱼，别接辣椒
+  - 猜拳：点泡泡出拳，三局两胜
+  - 颠球：点球把它颠起来，别让它掉地上
 - **好感度 / 心情 / 体力**：摸摸、喂饭、陪玩都会涨好感，好感越高解锁越多台词。只加分、不惩罚、不需要每天照顾。
 - **聊天**（默认关）：右键「聊天」和她说话。可以接本机的 Claude Code，也可以在配置里直接填接口地址和 key（Anthropic 格式或 OpenAI 兼容格式，DeepSeek 之类都行）。只聊天，不会动你的文件。人设跟着皮肤走（鲸鱼娘的在 [`skins/whale/persona.md`](skins/whale/persona.md)），说话时还会参考她当前的好感、心情、体力和时间。她会记住聊过的事（你的称呼、在忙什么、喜欢什么，存在 `data/chat_memory.md`，可以随时改、删），回话时还会配上表情动作。配置写法见 [`deskpet/extensions/chat.py`](deskpet/extensions/chat.py) 开头。
 - **右键泡泡菜单**：多层、自动分页、像素风图标。
@@ -121,9 +128,12 @@ Pure Python standard library (tkinter) — **no pip install needed**.
 - **Signs** — extensions can make her hold up a red "!" sign or a QR-code sign until you handle it.
 - **Idle life** — blinking, stretching, yawning, waving, dancing…; she wanders near her home spot
   (walk, stroll with hands behind her back, hop, roll).
-- **Play** — after a long idle stretch she may invite you to play *chase the cursor* or *hide-and-seek*
-  (she peeks in from a screen edge — click her before she ducks back); or start a game from the menu.
-  Games are plugins.
+- **Play** — after a long idle stretch she may invite you to a game, or start one from the menu. Games are plugins:
+  *chase the cursor*; *hide-and-seek* (she peeks in from a screen edge — click her before she ducks back);
+  *red light, green light* (sneak up while she counts, freeze when she turns — flicking the mouse gets you heard);
+  *catch her* (she runs from the cursor and rolls away when cornered); *rice catcher* (steer her under falling rice
+  and fish, dodge the chili); *rock-paper-scissors* (best of three via bubble buttons); *keepy-uppy* (click the ball
+  to keep it in the air).
 - **Affection / mood / energy** — petting, feeding and playing raise affection and unlock more lines.
   Positive only: no penalties, no daily chores.
 - **Chat** (off by default) — right-click → Chat to talk to her, either through your local Claude Code

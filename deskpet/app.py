@@ -585,9 +585,11 @@ class Pet:
         dx = dy = 0
         flip, speed = False, FRAME_TICKS.get("idle", 4)
         # 「有事」：举牌、提醒、菜单、拖她、休息时间…… 闲聊、玩的时候自己说的话（fun）不算
+        # 玩法自己弹的菜单（猜拳出拳）也不算
+        menu_busy = self.menu.is_open and not getattr(self.play.game, "uses_menu", False)
         busy = (sign is not None or self.happy_until > now
                 or (cur is not None and not cur.get("fun"))
-                or self.menu.is_open or self.drag is not None or quiet
+                or menu_busy or self.drag is not None or quiet
                 or (self.off_duty() and not self.play.active))   # 休息时间睡觉；但你叫她玩就陪你玩
         act = None
         if busy:
