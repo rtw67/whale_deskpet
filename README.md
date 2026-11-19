@@ -40,7 +40,7 @@ pythonw pet.py          # 或者双击 pet.bat
 ```
 
 - 左键拖动她换位置（会记住，那里就是她的「家」）；单击 = 处理当前这条，没事时 = 摸摸她；长按 = 看状态。
-- 右键：消息、互动（玩 / 喂饭 / 状态）、扩展加的（聊天等）、免打扰、设置、归位、退出。
+- 右键：消息、互动（玩 / 喂饭 / 状态）、扩展加的（聊天等）、免打扰、设置、归位、退出。顺序可以在 `config.json` 的 `menu_priority` 里按名字配优先级（大的在前，比如 `{"聊天": 10, "专注": -10}`），一页放不下自动翻页。
 - 配置：复制 `config.example.json` 为 `config.json` 再改，存盘几秒内生效。运行数据在 `data/`。
 
 ## 给她发提醒
@@ -161,7 +161,8 @@ pythonw pet.py          # or double-click pet.bat
 ```
 
 Drag her to move (that spot becomes her home). Click = handle the current item / pet her. Long-press = status card.
-Right-click for the menu. Copy `config.example.json` to `config.json` to configure; runtime data lives in `data/`.
+Right-click for the menu (reorder it with `menu_priority` in `config.json`, e.g. `{"Chat": 10}` by label — higher comes first;
+overflow goes to the next page). Copy `config.example.json` to `config.json` to configure; runtime data lives in `data/`.
 
 ## Sending notifications
 

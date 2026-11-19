@@ -25,6 +25,7 @@ DEFAULTS = {
     "action_gap": [8, 20],         # 多少秒做一个小动作
     "oops_words": ["失败", "出错", "错误", "过期"],    # 提醒标题带这些字，她会滑跪
     "fullscreen_quiet": True,      # 有程序全屏（看视频、投屏、打游戏）时藏起来，提醒攒着
+    "menu_priority": {},           # 右键第一层泡泡的优先级，按名字配，大的在前：{"工作": 100, "专注": -10}
     "play": {
         "enabled": True,
         "idle_minutes": 30,

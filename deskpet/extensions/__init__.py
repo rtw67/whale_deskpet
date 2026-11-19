@@ -32,7 +32,9 @@
         收到 {"_cmd": "event"} 加完好感之后调，可以让她说句话。
 
     def menu_items(pet): ...
-        返回要加到右键第一层的泡泡（写法见 deskpet/menu.py），放在「免打扰」前面。
+        返回要加到右键第一层的泡泡（写法见 deskpet/menu.py），默认放在「免打扰」前面。
+        泡泡可以带 "priority"（默认 0，大的排前面）和 "key"（名字会变的泡泡给个固定的名，
+        config.json 的 menu_priority 按它认）。用户在 menu_priority 里配的优先级盖过这里的。
 
     def chat_context(pet): ...
         和她聊天时，附在「你现在的状态」里的几行（字符串，每行「- 」开头），没有就返回 None。

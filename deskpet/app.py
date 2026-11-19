@@ -415,13 +415,34 @@ class Pet:
                           "cb": self.dnd_entries, "sub": True})
         items += [
             {"label": "设置", "icon": "gear", "cb": self.settings_entries, "sub": True},
-            {"label": "归位", "cb": self.reset_pos},
-            {"label": "退出", "cb": self.quit},
+            {"label": "归位", "cb": self.reset_pos, "priority": -90},
+            {"label": "退出", "cb": self.quit, "priority": -100},
         ]
+        items = self.order_menu(items)
         self.root.update_idletasks()             # 窗口刚建好还没摆到位时，读到的坐标会是 0
         x, y = self.root.winfo_rootx(), self.root.winfo_rooty()
         side = "right" if x > self.sw // 2 else "left"
         self.menu.open(x + self.cw // 2, y + self.ch // 2, items, side)
+
+    def order_menu(self, items):
+        """第一层泡泡按优先级排：大的在前，一样大的保持原来的顺序；一页放不下菜单自己翻页。
+
+        优先级 = config.json 的 menu_priority 里按名字（或菜单项的 key）配的数，
+        没配就用菜单项自己带的 priority，都没有就是 0。「归位」「退出」默认 -90 / -100，排最后。
+            "menu_priority": {"工作": 100, "专注": -10}
+        """
+        conf = self.cfg.get("menu_priority") or {}
+
+        def prio(it):
+            for k in (it.get("key"), it.get("label")):
+                if k in conf:
+                    try:
+                        return float(conf[k])
+                    except (TypeError, ValueError):
+                        break
+            return float(it.get("priority", 0))
+
+        return sorted(items, key=prio, reverse=True)       # sorted 是稳定的：同优先级不打乱
 
     def interact_entries(self):
         """「互动」子菜单：一起玩、喂饭、看状态。"""

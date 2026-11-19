@@ -12,6 +12,7 @@
   "action_gap": [8, 20],
   "oops_words": ["失败", "出错", "错误", "过期"],
   "fullscreen_quiet": true,
+  "menu_priority": {"聊天": 10},
   "play": {
     "enabled": true,
     "idle_minutes": 30,
