@@ -1,22 +1,24 @@
 # -*- coding: utf-8 -*-
 """颠球：她头顶上方掉下来一个沙滩球，你点球把它往上颠，别让它掉到她脚下的地面以下。
 她在旁边盯着球、帮你数数，颠到 10、20、30 个会喊加油。球越颠越快（重力慢慢变大）。
-球是一个单独的小透明窗口，用代码画的，不用图。
+球是一个单独的小透明窗口：皮肤里有 prop_ball.png 就用它，没有就用代码画。
 配置（play 段）：ball_seconds 最长玩多久（默认 90）
 """
 
+import os
 import random
 import time
 
 import tkinter as tk
 
+from deskpet import sprite
 from deskpet.play import MOVE_MS
 
 NAME = "ball"
 TITLE = "颠球"
 INVITE = "陪我颠球吧！点球把它颠起来，别让它掉地上～"
 DESC = "颠球"
-ICON = "ball"
+ICON = "keepup"
 NEED = ()
 
 KEY = "#ff00fd"
@@ -56,13 +58,23 @@ class Play:
         w.wm_attributes("-transparentcolor", KEY)
         c = tk.Canvas(w, width=2 * R + 4, height=2 * R + 4, bg=KEY, highlightthickness=0, cursor="hand2")
         c.pack()
-        # 沙滩球：白底，红蓝黄三瓣，深色描边
-        box = (2, 2, 2 * R + 2, 2 * R + 2)
-        c.create_oval(*box, fill="#ffffff", outline="")
-        for start, color in ((90, "#e53935"), (210, "#1e88e5"), (330, "#fdd835")):
-            c.create_arc(*box, start=start, extent=60, fill=color, outline="")
-        c.create_oval(*box, outline="#37474f", width=2)
-        c.create_oval(R - 3, R - 3, R + 7, R + 7, fill="#ffffff", outline="#cfd8dc")
+        path = os.path.join(sprite.SKIN_DIR, "prop_ball.png")       # 皮肤里有沙滩球图就用
+        self.img = None
+        if os.path.exists(path):
+            try:
+                self.img = tk.PhotoImage(file=path)
+            except tk.TclError:
+                pass
+        if self.img is not None:
+            c.create_image(R + 2, R + 2, image=self.img)
+        else:
+            # 没有图：白底，红蓝黄三瓣，深色描边
+            box = (2, 2, 2 * R + 2, 2 * R + 2)
+            c.create_oval(*box, fill="#ffffff", outline="")
+            for start, color in ((90, "#e53935"), (210, "#1e88e5"), (330, "#fdd835")):
+                c.create_arc(*box, start=start, extent=60, fill=color, outline="")
+            c.create_oval(*box, outline="#37474f", width=2)
+            c.create_oval(R - 3, R - 3, R + 7, R + 7, fill="#ffffff", outline="#cfd8dc")
         c.bind("<Button-1>", self._kick)
         self.win = w
         self._place()

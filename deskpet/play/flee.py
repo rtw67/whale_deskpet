@@ -16,7 +16,7 @@ NAME = "flee"
 TITLE = "抓住她"
 INVITE = "这次换我跑，你来抓我！30 秒内点到我就算你赢～"
 DESC = "抓她"
-ICON = "trick"
+ICON = "flee"
 NEED = ("walk",)
 
 SPEED = 7.0                # 跑开的速度（每 MOVE_MS 几像素，约 175 像素/秒）

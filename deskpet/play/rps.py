@@ -10,11 +10,13 @@ NAME = "rps"
 TITLE = "猜拳"
 INVITE = "石头剪刀布！三局两胜，敢不敢跟我比？"
 DESC = "猜拳"
-ICON = "dice"
+ICON = "scissors"
 NEED = ()
 
 HANDS = ("石头", "剪刀", "布")
 BEATS = {"石头": "剪刀", "剪刀": "布", "布": "石头"}       # 左边赢右边
+ART = {"石头": "rock", "剪刀": "scissors", "布": "paper"}  # 出拳的图 rps_<>、菜单图标 menu_<>（都可选）
+SHOW_HAND = 1.0            # 揭晓时先亮出手势这么久，再换成输赢的表情
 WIN = 2                    # 先赢几局
 
 
@@ -29,6 +31,8 @@ class Play:
         self.round = 0
         self.mood = "idle"             # 揭晓时的表情
         self.picked = None
+        self.her_hand = HANDS[0]       # 这一轮她出了什么（揭晓时先亮手势）
+        self.revealed_at = 0.0
         self.asked = 0                 # 这一轮弹了几次菜单
         self.alive = False
 
@@ -75,6 +79,9 @@ class Play:
                 return ("look", False, 7)
         if self.phase == "reveal":
             if now < self.phase_until:
+                hand = "rps_" + ART[self.her_hand]
+                if now < self.revealed_at + SHOW_HAND and hand in p.skin:
+                    return (hand, False, 4)
                 return (self.mood, False, 4)
             if WIN in (self.you, self.me):
                 self._end(now)
@@ -96,7 +103,8 @@ class Play:
         self.picked = None
         self.asked += 1
         self.phase, self.phase_until = "choose", now + 0.8
-        items = [{"label": h, "tip": "出%s" % h, "cb": lambda h=h: self._pick(h)} for h in HANDS]
+        items = [{"label": h, "tip": "出%s" % h, "icon": ART[h], "cb": lambda h=h: self._pick(h)}
+                 for h in HANDS]
         p.root.update_idletasks()
         x, y = p.root.winfo_rootx(), p.root.winfo_rooty()
         p.menu.open(x + p.cw // 2, y + p.ch // 2, items, "right" if x > p.sw // 2 else "left")
@@ -108,6 +116,7 @@ class Play:
     def _reveal(self, now):
         p = self.pet
         you, me = self.picked, random.choice(HANDS)
+        self.her_hand, self.revealed_at = me, now
         self.round += 1
         if you == me:
             line, self.mood = "平局！再来～", "talk" if "talk" in p.skin else "idle"
@@ -119,8 +128,8 @@ class Play:
             self.me += 1
             line = random.choice(["我赢啦～", "嘿嘿，猜中了吧！", "这局归我！"])
             self.mood = "happy"
-        p.say("我出%s！你出%s——%s\n（你 %d : %d 我）" % (me, you, line, self.you, self.me), 2.6, fun=True)
-        self.phase, self.phase_until = "reveal", now + 2.6
+        p.say("我出%s！你出%s——%s\n（你 %d : %d 我）" % (me, you, line, self.you, self.me), 2.6 + SHOW_HAND, fun=True)
+        self.phase, self.phase_until = "reveal", now + 2.6 + SHOW_HAND
 
     def _end(self, now):
         p = self.pet

@@ -16,7 +16,8 @@
      半透明的边会混出粉边，所以这里必须二值化
   5. scale 可以是小数：几张图里角色画得大小不一时，用它把身高对齐
 
-不写 --names 时按第一张精灵表约定的 12 个动作命名（见 NAMES）。
+不写 --names 时按第一张精灵表约定的 12 个动作命名（见 NAMES）；名字写 - 的格子跳过。
+白底的图加 --white-bg；每行个数不一样（比如 2、3、2、2）用 --layout 2,3,2,2。
 """
 
 import argparse
@@ -86,6 +87,32 @@ def read_png(path, alpha_min=128):
     return w, h, rgb, mask
 
 
+def drop_white_bg(rgb, mask):
+    """白底的图：从四条边往里，把连着的「接近白色」的像素都当背景去掉。
+
+    只去和边连着的那片：角色身上的白围裙、白花边被描边围着，连不到外面，不会被抠掉。
+    门槛放得比纯白低一点，把描边外面那一圈浅灰的抗锯齿也一起去掉，免得留白边。
+    """
+    h, w = len(rgb), len(rgb[0])
+
+    def light(x, y):
+        r, g, b = rgb[y][x]
+        return min(r, g, b) >= 215 and max(r, g, b) - min(r, g, b) <= 30
+
+    q = deque()
+    for x in range(w):
+        q.extend(((x, 0), (x, h - 1)))
+    for y in range(h):
+        q.extend(((0, y), (w - 1, y)))
+    while q:
+        x, y = q.popleft()
+        if mask[y][x] and light(x, y):
+            mask[y][x] = False
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and 0 <= ny < h and mask[ny][nx]:
+                    q.append((nx, ny))
+
+
 def components(mask, min_size):
     """8 邻接的连通块，返回 [(像素列表, 中心x, 中心y)]，太小的（噪点）丢掉。"""
     h, w = len(mask), len(mask[0])
@@ -123,24 +150,35 @@ def main():
     ap.add_argument("--alpha", type=int, default=128, help="透明度 ≥ 这个值才算角色")
     ap.add_argument("--per-row", action="store_true",
                     help="每行单独算裁剪框（各行的图大小不一样，比如探头图：一行截在左边、一行截在上边）")
+    ap.add_argument("--each", action="store_true",
+                    help="每格单独按角色的轮廓裁（各格是不同的动作、格子里位置不一样时用；桌宠按底边居中画）")
     ap.add_argument("--names", default=None, help="逗号分隔的输出文件名（不含 .png），默认是桌宠的 12 个动作")
+    ap.add_argument("--white-bg", action="store_true",
+                    help="图是白底不是透明底：先把和四边连着的白色抠掉")
+    ap.add_argument("--layout", default=None,
+                    help="每行几个不一样时用，比如 2,3,2,2（这时 --cols / --rows 不用写）")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
     t0 = time.time()
     w, h, rgb, mask = read_png(args.sheet, args.alpha)
-    cw, chh = w / args.cols, h / args.rows
+    if args.white_bg:
+        drop_white_bg(rgb, mask)
+    counts = [int(n) for n in args.layout.split(",")] if args.layout else [args.cols] * args.rows
+    chh = h / len(counts)
+    starts = [sum(counts[:r]) for r in range(len(counts))]      # 每行第一格的编号
     print("读图 %dx%d，%.1f 秒" % (w, h, time.time() - t0))
     root = tk.Tk()
     root.withdraw()
 
     # 每格的像素（格内相对坐标）
-    cells = [[] for _ in range(args.cols * args.rows)]
+    cells = [[] for _ in range(sum(counts))]
     for px, mx, my in components(mask, min_size=30):
-        col = min(int(mx // cw), args.cols - 1)
-        row = min(int(my // chh), args.rows - 1)
+        row = min(int(my // chh), len(counts) - 1)
+        cw = w / counts[row]
+        col = min(int(mx // cw), counts[row] - 1)
         ox, oy = int(col * cw), int(row * chh)
-        cells[row * args.cols + col] += [(x - ox, y - oy, rgb[y][x]) for x, y in px]
+        cells[starts[row] + col] += [(x - ox, y - oy, rgb[y][x]) for x, y in px]
 
     # 统一裁剪框：所有格子的并集（--per-row 时每行一个）。同一组的图大小一样，
     # 桌宠按底边居中画，大小一样换帧时才不会跳
@@ -154,10 +192,12 @@ def main():
         print("裁剪框 %dx%d -> 输出 %dx%d" % (x1 - x0, y1 - y0, ow, oh))
         return x0, y0, ow, oh
 
-    if args.per_row:
+    if args.each:
+        boxes = [box([c]) if c else (0, 0, 1, 1) for c in cells]
+    elif args.per_row:
         boxes = []
-        for r in range(args.rows):
-            boxes += [box(cells[r * args.cols:(r + 1) * args.cols])] * args.cols
+        for r, n in enumerate(counts):
+            boxes += [box(cells[starts[r]:starts[r] + n])] * n
     else:
         boxes = [box(cells)] * len(cells)
 
@@ -166,6 +206,8 @@ def main():
         out_dir = os.path.dirname(out_dir)
     names = args.names.split(",") if args.names else NAMES
     for i, name in enumerate(names[:len(cells)]):
+        if name == "-":                              # 名字写 - 的格子不要（画坏了、或者要输出到别处）
+            continue
         x0, y0, ow, oh = boxes[i]
         # 每个输出像素收集它覆盖的源像素
         buckets = {}

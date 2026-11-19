@@ -28,7 +28,9 @@ EXPRESSIONS = ("idle", "blink", "talk", "alarm", "qr", "happy", "sleep", "eat", 
                "walk", "stroll", "hop", "roll", "dizzy",
                "stretch", "yawn", "look", "wave", "fish", "sit", "dance", "dust",
                # 捉迷藏探头用（可选）：只画伸出来的那部分，图的边就是屏幕边
-               "peek_side", "peek_side_oops", "peek_top", "peek_top_oops")
+               "peek_side", "peek_side_oops", "peek_top", "peek_top_oops",
+               # 木头人数数（背影 / 捂眼）、猜拳出拳、聊天表情（害羞 / 安慰），都是可选的
+               "back", "cover", "rps_rock", "rps_scissors", "rps_paper", "shy", "comfort")
 # 不算进窗口大小的表情：探头图只露半截，形状和站着的不一样
 NO_SIZE = ("peek_side", "peek_side_oops", "peek_top", "peek_top_oops")
 

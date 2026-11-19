@@ -18,7 +18,7 @@ NAME = "freeze"
 TITLE = "木头人"
 INVITE = "来玩一二三木头人吧！我数数的时候你偷偷靠近，我回头的时候不许动哦～"
 DESC = "木头人"
-ICON = "flag"
+ICON = "freeze"
 NEED = ("look",)
 
 STILL = 8                  # 她盯着的时候，鼠标挪动超过这么多像素就算动了
@@ -42,6 +42,7 @@ class Play:
         self.ref = None                # 盯着时：鼠标停在哪
         self.trail = []                # 数数时：最近半秒的鼠标位置 [(时间, (x, y))]，算它挪得多快
         self.faked = False
+        self.pose = "back"             # 数数时的姿势：back（背影）/ cover（捂眼）
         self.alive = False
 
     # ------------------------------------------------------------------ 生命周期
@@ -95,7 +96,9 @@ class Play:
                     self.phase, self.phase_until = "fake", now + 0.45
                 else:
                     self._watch(now)
-            return ("look", not self._toward(), 7)          # 背过身：脸朝另一边
+            if self.pose in p.skin:                          # 背过身 / 捂着眼睛数
+                return (self.pose, False, 8)
+            return ("look", not self._toward(), 7)          # 没有背影图：脸朝另一边凑合
         if self.phase == "fake":
             if now >= self.phase_until:
                 self.phase, self.phase_until = "count", now + random.uniform(0.6, 1.4)
@@ -103,7 +106,7 @@ class Play:
         if self.phase == "watch":
             if now >= self.phase_until:
                 self._count(now)
-                return ("look", not self._toward(), 7)
+                return (self.pose, False, 8) if self.pose in p.skin else ("look", not self._toward(), 7)
             if now >= self.watch_from:
                 pos = p.root.winfo_pointerxy()
                 if self.ref is None:
@@ -132,6 +135,7 @@ class Play:
         self.faked = False
         self.ref = None
         self.trail = []
+        self.pose = random.choice(("back", "back", "cover"))    # 多数时候背对你，偶尔捂眼睛
         self.phase, self.phase_until = "count", now + random.uniform(*COUNT)
         self.pet.say(random.choice(COUNTING), self.phase_until - now, fun=True)
 

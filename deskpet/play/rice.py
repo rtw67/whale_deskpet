@@ -4,23 +4,25 @@
     白饭  +1        小鱼  +3（少见）        辣椒  吓一跳、晕一下动不了，-1
 
 掉落的东西画在一层盖满屏幕的透明窗口上（抠色透明：透明的地方点击直接穿透，不挡你干活）。
-白饭、小鱼用皮肤里的菜单图标（menu_feed / menu_fish）缩一半，没有就用代码画；辣椒用代码画。
+白饭、小鱼用皮肤里的菜单图标（menu_feed / menu_fish）缩一半，辣椒用皮肤里的 prop_chili.png，没有就用代码画。
 越往后掉得越快、越密。开始前先倒数（chase_ready）。
 配置（play 段）：rice_seconds 一局多久（默认 40）
 """
 
+import os
 import random
 import time
 
 import tkinter as tk
 
+from deskpet import sprite
 from deskpet.play import MOVE_MS, Countdown, move_pet
 
 NAME = "rice"
 TITLE = "接白饭"
 INVITE = "天上要掉白饭啦！挪鼠标指挥我去接好不好？"
 DESC = "接白饭"
-ICON = "feed"
+ICON = "rice"
 NEED = ("walk", "eat")
 
 KEY = "#ff00fe"            # 透明层的抠色（和她窗口的不一样也没关系）
@@ -72,6 +74,12 @@ class Play:
         p.root.lift()                                       # 她在掉落层上面
         icons = getattr(p.menu, "icons", {}) or {}
         self.img = {k: icons[k][0].subsample(2, 2) for k in ("feed", "fish") if k in icons}
+        chili = os.path.join(sprite.SKIN_DIR, "prop_chili.png")     # 皮肤里有辣椒图就用
+        if os.path.exists(chili):
+            try:
+                self.img["chili"] = tk.PhotoImage(file=chili)
+            except tk.TclError:
+                pass
         self.alive = True
         p.root.after(MOVE_MS, self._move)
 
@@ -179,7 +187,7 @@ class Play:
         elif kind == "fish":
             c.create_oval(x - 13, y - 6, x + 7, y + 6, fill="#7fc4ff", outline="#2f5f8a", tags=tag)
             c.create_polygon(x + 5, y, x + 14, y - 7, x + 14, y + 7, fill="#7fc4ff", outline="#2f5f8a", tags=tag)
-        if kind == "chili":                             # 辣椒：红色弯弯的一根 + 绿把
+        elif kind == "chili":                           # 没有辣椒图：红色弯弯的一根 + 绿把
             c.create_polygon(x - 4, y - 10, x + 5, y - 9, x + 7, y + 2, x + 2, y + 13, x - 1, y + 4,
                              fill="#e53935", outline="#8e1b18", smooth=True, tags=tag)
             c.create_line(x, y - 10, x + 3, y - 16, fill="#43a047", width=3, tags=tag)
