@@ -6,7 +6,7 @@
 
 每个泡泡是一个 dict（也兼容老写法的 tuple）：
     {"label": "消息",                   泡泡上的字，**2~3 个字**（有图标时不显示，也别拿它当说明用）
-     "tip": "构建完成",                  悬停时外侧标签的说明，也是 2~3 个字，默认 = label
+     "tip": "构建完成",                  悬停时外侧标签的说明，**最多 4 个字**，默认 = label
      "cb": 回调,                         普通项：点了先收起菜单再执行；None = 灰掉不能点
      "sub": True,                        子菜单项：cb 返回下一层的泡泡列表
      "icon": "job"}                      可选：用皮肤里的 menu_job.png 当图标
@@ -197,7 +197,7 @@ class BubbleMenu:
         """点了子菜单项：这一圈缩回去，下一圈冒出来（第一个是「返回」）。"""
         children = [_norm(i) for i in (item["cb"]() or [])]
         if not children:
-            children = [_norm({"label": "空", "tip": "这里还没有东西", "cb": None})]
+            children = [_norm({"label": "空", "tip": "空的", "cb": None})]
         self.stack.append({"items": children, "page": 0, "sub": True})
         self._refresh()
 
@@ -240,14 +240,14 @@ class BubbleMenu:
         p, n = level["page"], len(pages)
         out = []
         if level["sub"]:
-            out.append(_norm({"label": "返回", "tip": "回到上一层", "cb": self._back, "nav": True,
+            out.append(_norm({"label": "返回", "tip": "上一层", "cb": self._back, "nav": True,
                               "back": True}))
         if p > 0:
-            out.append(_norm({"label": "上一页", "tip": "上一页（%d/%d）" % (p, n),
+            out.append(_norm({"label": "上一页", "tip": "%d/%d页" % (p, n),
                               "cb": lambda: self._turn(-1), "nav": True}))
         out += pages[p]
         if p < n - 1:
-            out.append(_norm({"label": "下一页", "tip": "下一页（%d/%d）" % (p + 2, n),
+            out.append(_norm({"label": "下一页", "tip": "%d/%d页" % (p + 2, n),
                               "cb": lambda: self._turn(1), "nav": True}))
         return out
 
@@ -264,6 +264,8 @@ class BubbleMenu:
         for i, it in enumerate(items):
             if len(it["label"]) > 3:          # 名字只能是两三个字
                 self.log("泡泡名太长：%s（提示：%s）" % (it["label"], it["tip"]))
+            if len(it["tip"].replace(" ", "")) > 4:   # 悬停说明最多 4 个字
+                self.log("泡泡说明太长：%s（%s）" % (it["tip"], it["label"]))
             a = math.radians(start - i * step)
             out.append((o + R * math.cos(a), o - R * math.sin(a), it))
         return out

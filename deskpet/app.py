@@ -408,10 +408,10 @@ class Pet:
             items += list(more or [])
         if time.time() < self.dnd_until:
             until = time.strftime("%H:%M", time.localtime(self.dnd_until))
-            items.append({"label": "免打扰", "icon": "dnd", "tip": "免打扰到 %s，点一下取消" % until,
+            items.append({"label": "免打扰", "icon": "dnd", "tip": "点击取消",
                           "cb": self.end_dnd})
         else:
-            items.append({"label": "免打扰", "icon": "dnd", "tip": "一段时间内别打扰我",
+            items.append({"label": "免打扰", "icon": "dnd", "tip": "别打扰我",
                           "cb": self.dnd_entries, "sub": True})
         items += [
             {"label": "设置", "icon": "gear", "cb": self.settings_entries, "sub": True},
@@ -462,7 +462,7 @@ class Pet:
         out = []
         for r in self.recent:                    # 最多 15 条，一圈放不下菜单会自己分页
             hm = time.strftime("%H:%M", time.localtime(r["at"]))
-            out.append({"label": hm, "tip": "%s  %s" % (hm, (r["title"] or "")[:20]),
+            out.append({"label": hm, "tip": (r["title"] or hm)[:4],
                         "cb": lambda m=r["msg"]: self.open_message(m)})
         return out
 
@@ -491,7 +491,7 @@ class Pet:
         except ValueError:
             left = 0
         if not self.off_duty() and left > 60:
-            out.append({"label": "到下班", "tip": "到 %s" % end, "cb": lambda: self.start_dnd(left)})
+            out.append({"label": "到下班", "tip": "到下班", "cb": lambda: self.start_dnd(left)})
         return out
 
     def start_dnd(self, seconds):
@@ -538,11 +538,11 @@ class Pet:
     def settings_entries(self):
         on = autostart.enabled()
         return [
-            {"label": "开机自启", "icon": "power",
-             "tip": "开机自启：%s，点一下%s" % (("开着", "关掉") if on else ("关着", "打开")),
+            {"label": "自启", "icon": "power",
+             "tip": "已开启" if on else "已关闭",
              "cb": self.toggle_autostart},
-            {"label": "改配置", "icon": "gear", "tip": "打开 config.json", "cb": self.open_config},
-            {"label": "数据", "icon": "folder", "tip": "打开数据目录（好感、日志……）",
+            {"label": "改配置", "icon": "gear", "tip": "打开配置", "cb": self.open_config},
+            {"label": "数据", "icon": "folder", "tip": "数据目录",
              "cb": lambda: os.startfile(DATA_DIR)},
         ]
 
