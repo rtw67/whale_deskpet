@@ -480,9 +480,9 @@ class Pet:
 
     def dnd_entries(self):
         """「免打扰」子菜单：多久。下班前才有「到下班」。"""
-        out = [{"label": "半小时", "cb": lambda: self.start_dnd(30 * 60)},
-               {"label": "1小时", "cb": lambda: self.start_dnd(3600)},
-               {"label": "2小时", "cb": lambda: self.start_dnd(7200)}]
+        out = [{"label": "半小时", "icon": "dnd30", "cb": lambda: self.start_dnd(30 * 60)},
+               {"label": "1小时", "icon": "dnd60", "cb": lambda: self.start_dnd(3600)},
+               {"label": "2小时", "icon": "dnd120", "cb": lambda: self.start_dnd(7200)}]
         end = self.cfg.get("work_end", "20:00")
         now = datetime.now()
         try:
@@ -491,7 +491,7 @@ class Pet:
         except ValueError:
             left = 0
         if not self.off_duty() and left > 60:
-            out.append({"label": "到下班", "tip": "到下班", "cb": lambda: self.start_dnd(left)})
+            out.append({"label": "到下班", "tip": "到下班", "icon": "offwork", "cb": lambda: self.start_dnd(left)})
         return out
 
     def start_dnd(self, seconds):

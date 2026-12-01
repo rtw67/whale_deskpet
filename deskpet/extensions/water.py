@@ -46,4 +46,4 @@ def drank(pet):
 def menu_items(pet):
     if not _cfg(pet).get("enabled"):
         return []
-    return [{"label": "喝水", "tip": "喝过了", "icon": "timer", "cb": lambda: drank(pet)}]
+    return [{"label": "喝水", "tip": "喝过了", "icon": "water", "cb": lambda: drank(pet)}]
