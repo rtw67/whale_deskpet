@@ -140,7 +140,7 @@ def poll(pet, now):
 def menu_items(pet):
     if not _cfg(pet).get("enabled"):
         return []
-    return [{"label": "聊天", "icon": "chat", "tip": "和她聊天", "cb": lambda: open_window(pet)}]
+    return [{"label": "聊天", "icon": "chat", "tip": "对话", "cb": lambda: open_window(pet)}]
 
 
 def on_open(pet, msg):

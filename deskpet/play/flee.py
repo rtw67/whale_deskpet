@@ -15,7 +15,7 @@ from deskpet.play import MOVE_MS, Countdown, move_pet
 NAME = "flee"
 TITLE = "抓住她"
 INVITE = "这次换我跑，你来抓我！30 秒内点到我就算你赢～"
-DESC = "抓她"
+DESC = "抓捕"
 ICON = "flee"
 NEED = ("walk",)
 

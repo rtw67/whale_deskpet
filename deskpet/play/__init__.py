@@ -9,8 +9,8 @@
     NAME = "chase"
     TITLE = "追鼠标"
     INVITE = "好无聊…要不要陪我玩追鼠标？"     # 邀请气泡上的话
-    DESC = "追你鼠标"                              # 可选：右键「玩」里悬停时的说明（2~3 个字最好）
-    ICON = "chase"                                 # 可选：右键「玩」里的图标，皮肤里的 menu_<ICON>.png
+    DESC = "鼠标追逐"                              # 可选：右键「游戏」里悬停时的说明（2~3 个字最好）
+    ICON = "chase"                                 # 可选：右键「游戏」里的图标，皮肤里的 menu_<ICON>.png
     NEED = ("walk",)                            # 需要哪些图，没有就不会被挑中
 
     class Play:
@@ -175,7 +175,7 @@ class PlayManager:
         return True
 
     def start_now(self, mod):
-        """右键「玩」里点的：你主动叫的，直接开始，不发邀请。"""
+        """右键「游戏」里点的：你主动叫的，直接开始，不发邀请。"""
         if self.game is not None:
             self.pet.say("已经在玩啦～", 2, fun=True)
             return

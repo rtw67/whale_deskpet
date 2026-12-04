@@ -14,6 +14,7 @@
 import os
 import random
 import shutil
+import subprocess
 import time
 from datetime import datetime
 
@@ -401,21 +402,22 @@ class Pet:
             return
         log("右键：打开菜单")
         items = [
-            {"label": "消息", "tip": "最近提醒", "cb": self.recent_entries, "sub": True},
+            {"label": "消息", "tip": "提醒记录", "cb": self.recent_entries, "sub": True},
             {"label": "互动", "cb": self.interact_entries, "sub": True},
         ]
         for more in self.ext.call("menu_items", self):
             items += list(more or [])
         if time.time() < self.dnd_until:
             until = time.strftime("%H:%M", time.localtime(self.dnd_until))
-            items.append({"label": "免打扰", "icon": "dnd", "tip": "点击取消",
+            items.append({"label": "免打扰", "icon": "dnd", "tip": "勿扰中",
                           "cb": self.end_dnd})
         else:
-            items.append({"label": "免打扰", "icon": "dnd", "tip": "别打扰我",
+            items.append({"label": "免打扰", "icon": "dnd", "tip": "勿扰模式",
                           "cb": self.dnd_entries, "sub": True})
         items += [
             {"label": "设置", "icon": "gear", "cb": self.settings_entries, "sub": True},
-            {"label": "归位", "cb": self.reset_pos, "priority": -90},
+            {"label": "复位", "tip": "默认位置", "cb": self.reset_pos, "priority": -90},
+            {"label": "重启", "icon": "refresh", "tip": "重新启动", "cb": self.restart, "priority": -95},
             {"label": "退出", "cb": self.quit, "priority": -100},
         ]
         items = self.order_menu(items)
@@ -428,7 +430,7 @@ class Pet:
         """第一层泡泡按优先级排：大的在前，一样大的保持原来的顺序；一页放不下菜单自己翻页。
 
         优先级 = config.json 的 menu_priority 里按名字（或菜单项的 key）配的数，
-        没配就用菜单项自己带的 priority，都没有就是 0。「归位」「退出」默认 -90 / -100，排最后。
+        没配就用菜单项自己带的 priority，都没有就是 0。「复位」「重启」「退出」默认 -90 / -95 / -100，排最后。
             "menu_priority": {"工作": 100, "专注": -10}
         """
         conf = self.cfg.get("menu_priority") or {}
@@ -445,15 +447,15 @@ class Pet:
         return sorted(items, key=prio, reverse=True)       # sorted 是稳定的：同优先级不打乱
 
     def interact_entries(self):
-        """「互动」子菜单：一起玩、喂饭、看状态。"""
+        """「互动」子菜单：游戏、投喂、状态。"""
         return [
-            {"label": "玩", "cb": self.play_entries, "sub": True},
-            {"label": "喂饭", "tip": "喂白饭", "cb": self.feed},
-            {"label": "状态", "tip": "看数值", "cb": self.show_status},
+            {"label": "游戏", "tip": "小游戏", "cb": self.play_entries, "sub": True},
+            {"label": "投喂", "tip": "白饭", "cb": self.feed},
+            {"label": "状态", "tip": "属性数值", "cb": self.show_status},
         ]
 
     def play_entries(self):
-        """「玩」子菜单：能玩的游戏，点了直接开始（你主动叫的，不用再发邀请）。"""
+        """「游戏」子菜单：能玩的游戏，点了直接开始（你主动叫的，不用再发邀请）。"""
         return [{"label": m.TITLE, "tip": getattr(m, "DESC", m.TITLE), "icon": getattr(m, "ICON", None),
                  "cb": lambda m=m: self.play.start_now(m)} for m in self.play.available()]
 
@@ -491,7 +493,7 @@ class Pet:
         except ValueError:
             left = 0
         if not self.off_duty() and left > 60:
-            out.append({"label": "到下班", "tip": "到下班", "icon": "offwork", "cb": lambda: self.start_dnd(left)})
+            out.append({"label": "至下班", "tip": "至下班", "icon": "offwork", "cb": lambda: self.start_dnd(left)})
         return out
 
     def start_dnd(self, seconds):
@@ -541,7 +543,7 @@ class Pet:
             {"label": "自启", "icon": "power",
              "tip": "已开启" if on else "已关闭",
              "cb": self.toggle_autostart},
-            {"label": "改配置", "icon": "gear", "tip": "打开配置", "cb": self.open_config},
+            {"label": "配置", "icon": "gear", "tip": "配置文件", "cb": self.open_config},
             {"label": "数据", "icon": "folder", "tip": "数据目录",
              "cb": lambda: os.startfile(DATA_DIR)},
         ]
@@ -568,6 +570,19 @@ class Pet:
 
     def quit(self):
         log("桌宠退出")
+        self.root.destroy()
+
+    def restart(self):
+        """先放开端口（单实例锁），再拉起一只新的（同样的 Python、同样的 --ext-dir），自己退出。"""
+        log("桌宠重启")
+        self.server.sock.close()
+        args = [autostart._pythonw(), os.path.join(ROOT, "pet.py")]
+        for d in self.ext_dirs:
+            args += ["--ext-dir", d]
+        try:
+            subprocess.Popen(args, cwd=ROOT, close_fds=True)
+        except OSError as e:
+            log("重启失败：%s" % e)
         self.root.destroy()
 
     # ------------------------------------------------------------------ 画

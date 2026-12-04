@@ -103,7 +103,7 @@ class Play:
         self.picked = None
         self.asked += 1
         self.phase, self.phase_until = "choose", now + 0.8
-        items = [{"label": h, "tip": "出%s" % h, "icon": ART[h], "cb": lambda h=h: self._pick(h)}
+        items = [{"label": h, "icon": ART[h], "cb": lambda h=h: self._pick(h)}
                  for h in HANDS]
         p.root.update_idletasks()
         x, y = p.root.winfo_rootx(), p.root.winfo_rooty()

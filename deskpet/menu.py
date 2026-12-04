@@ -55,8 +55,8 @@ FOLD_FRAMES = 5            # 缩回去的帧数
 # 皮肤里自带的备用图标：msg play feed status home exit back prev next job work perf daily qr
 # dnd refresh calendar today chat alarm timer gift trophy outfit sleep sound mute more ok close
 # add delete search folder log power save team help fish dice gear start pause music
-ICON_KEYS = {"消息": "msg", "互动": "interact", "玩": "play", "喂饭": "feed", "状态": "status",
-             "归位": "home", "退出": "exit", "返回": "back", "上一页": "prev", "下一页": "next"}
+ICON_KEYS = {"消息": "msg", "互动": "interact", "游戏": "play", "投喂": "feed", "状态": "status",
+             "复位": "home", "重启": "refresh", "退出": "exit", "返回": "back", "上一页": "prev", "下一页": "next"}
 DARK_LABELS = ("退出", "返回")
 
 
@@ -197,7 +197,7 @@ class BubbleMenu:
         """点了子菜单项：这一圈缩回去，下一圈冒出来（第一个是「返回」）。"""
         children = [_norm(i) for i in (item["cb"]() or [])]
         if not children:
-            children = [_norm({"label": "空", "tip": "空的", "cb": None})]
+            children = [_norm({"label": "空", "tip": "无内容", "cb": None})]
         self.stack.append({"items": children, "page": 0, "sub": True})
         self._refresh()
 
@@ -240,7 +240,7 @@ class BubbleMenu:
         p, n = level["page"], len(pages)
         out = []
         if level["sub"]:
-            out.append(_norm({"label": "返回", "tip": "上一层", "cb": self._back, "nav": True,
+            out.append(_norm({"label": "返回", "tip": "上级菜单", "cb": self._back, "nav": True,
                               "back": True}))
         if p > 0:
             out.append(_norm({"label": "上一页", "tip": "%d/%d页" % (p, n),
