@@ -69,8 +69,13 @@ def _load_file(path):
 
 def load_all(extra_dirs, log):
     dirs = [os.path.dirname(os.path.abspath(__file__))] + [d for d in extra_dirs if d]
+    seen = set()
     out = []
     for d in dirs:
+        key = os.path.normcase(os.path.abspath(d))            # config 和 --ext-dir 写了同一个目录：只加载一次
+        if key in seen:
+            continue
+        seen.add(key)
         if not os.path.isdir(d):
             log("扩展目录不存在：%s" % d)
             continue
