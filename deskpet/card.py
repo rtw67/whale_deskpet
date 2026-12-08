@@ -10,6 +10,7 @@ import tkinter as tk
 
 from deskpet.theme import (BG, BORDER, BTN2_BG, BTN_BG, BTN_FG, BUBBLE, BUBBLE_EDGE, BUBBLE_HINT,
                            BUBBLE_TEXT, DETAIL_FG, FONT, MSG_FG, TITLE_FG, TRACK)
+from deskpet.util import data_path, load_json, save_json
 
 # 每根条一个颜色；条旁边都写着名字和数值，颜色不是唯一的区分方式
 AFFECTION = "#e87ba4"
@@ -185,11 +186,38 @@ def link(parent, text, cb):
 
 
 _panels = {}
+_panel_pos = None
+PANEL_POS = "panel_pos.json"       # 每个面板最后一次被拖到的位置
+
+
+def _pos_store():
+    """{key: [x, y]}，存在 data/panel_pos.json（扩展的面板和框架的卡片共用）。"""
+    global _panel_pos
+    if _panel_pos is None:
+        _panel_pos = load_json(data_path(PANEL_POS), {}) or {}
+    return _panel_pos
+
+
+def _remember_pos(key, top):
+    p = _pos_store()
+    p[key] = [top.winfo_x(), top.winfo_y()]
+    save_json(data_path(PANEL_POS), p)
+
+
+def _saved_pos(pet, key):
+    """上次的位置；太靠屏幕外（换了分辨率之类）就当没有。"""
+    xy = _pos_store().get(key)
+    if not isinstance(xy, list) or len(xy) != 2 or not all(isinstance(v, int) for v in xy):
+        return None
+    x = min(max(xy[0], -60), pet.sw - 80)
+    y = min(max(xy[1], 0), pet.sh - 60)
+    return x, y
 
 
 def single_panel(pet, key, title, build, on_close=None):
     """同一个 key 只开一个的面板：已经开着就提到最前面，返回 None；
-    没开就建一个（标题栏能拖、× 和 Esc 关）、调 build(top, body, head) 填内容、摆到她旁边，返回 top。
+    没开就建一个（标题栏能拖、× 和 Esc 关）、调 build(top, body, head) 填内容、
+    摆到上次拖到的位置（没拖过就摆在她旁边），返回 top。
 
         def build(top, body, head):
             link(head, "刷新", ...)
@@ -204,7 +232,13 @@ def single_panel(pet, key, title, build, on_close=None):
         old.lift()
         return None
 
+    saved = _saved_pos(pet, key)
+    timer = [None]
+
     def close():
+        if timer[0]:
+            top.after_cancel(timer[0])
+        _remember_pos(key, top)
         _panels.pop(key, None)
         if on_close:
             on_close()
@@ -215,7 +249,18 @@ def single_panel(pet, key, title, build, on_close=None):
     top.bind("<Escape>", lambda e: close())
     _panels[key] = top
     build(top, body, head)
-    place_near(pet, top)
+    if saved:
+        top.geometry("+%d+%d" % saved)
+    else:
+        place_near(pet, top)
+
+    def moved(e=None):
+        """拖动 / 改大小之后停一下再存，别每挪一像素就写一次文件。"""
+        if timer[0]:
+            top.after_cancel(timer[0])
+        timer[0] = top.after(400, lambda: _remember_pos(key, top))
+
+    top.bind("<Configure>", moved)
     return top
 
 
