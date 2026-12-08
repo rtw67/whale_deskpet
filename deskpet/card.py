@@ -152,16 +152,27 @@ def panel(pet, title, on_close):
     top = overlay_window(pet.root, border=BORDER)
     body = tk.Frame(top, bg=BG)
     body.pack(padx=2, pady=2, fill="both", expand=True)
-    head = tk.Frame(body, bg=BG)
+    head = tk.Frame(body, bg=BG, cursor="fleur")
     head.pack(fill="x", padx=10, pady=(8, 4))
     lbl = tk.Label(head, text=title, bg=BG, fg=TITLE_FG, font=(FONT, 10, "bold"), cursor="fleur")
     lbl.pack(side="left")
     x = tk.Label(head, text="×", bg=BG, fg=DETAIL_FG, font=(FONT, 12), cursor="hand2")
     x.pack(side="right")
     x.bind("<Button-1>", lambda e: on_close())
+    # 整个标题栏都能拖（标题、右边的空白；链接和 × 除外），不用非点在字上
     drag = {}
-    lbl.bind("<Button-1>", lambda e: drag.update(x=e.x_root - top.winfo_x(), y=e.y_root - top.winfo_y()))
-    lbl.bind("<B1-Motion>", lambda e: top.geometry("+%d+%d" % (e.x_root - drag["x"], e.y_root - drag["y"])))
+
+    def grab(e):
+        drag["x"], drag["y"] = e.x_root - top.winfo_x(), e.y_root - top.winfo_y()
+
+    def move(e):
+        if "x" in drag:
+            top.geometry("+%d+%d" % (e.x_root - drag["x"], e.y_root - drag["y"]))
+
+    for w in (head, lbl):
+        w.bind("<ButtonPress-1>", grab)
+        w.bind("<B1-Motion>", move)
+        w.bind("<ButtonRelease-1>", lambda e: drag.clear())
     return top, body, head
 
 
