@@ -60,14 +60,15 @@ ICON_KEYS = {"消息": "msg", "互动": "interact", "游戏": "play", "投喂": 
 DARK_LABELS = ("退出", "返回")
 
 
-def load_icons(skin_dir):
-    """返回 {图标名: (普通图, 悬停图)}，把皮肤目录里所有 menu_*.png 都读进来。
+def load_icons(skin_dir, into=None):
+    """返回 {图标名: (普通图, 悬停图)}，把目录里所有 menu_*.png 都读进来。
+    into 给了就合并进这个字典（扩展加自己的图标用：pet.add_icons(目录)）。
     必须在 Tk 根窗口建好之后调用。
     """
-    out = {}
+    out = {} if into is None else into
     if not os.path.isdir(skin_dir):
         return out
-    for f in os.listdir(skin_dir):
+    for f in sorted(os.listdir(skin_dir)):
         if not (f.startswith("menu_") and f.endswith(".png")) or f.endswith("_hover.png"):
             continue
         key = f[5:-4]

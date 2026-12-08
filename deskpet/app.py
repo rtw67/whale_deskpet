@@ -12,10 +12,13 @@
 """
 
 import os
+import queue
 import random
 import shutil
 import subprocess
+import threading
 import time
+import traceback
 from datetime import datetime
 
 import tkinter as tk
@@ -99,6 +102,7 @@ class Pet:
         self.home_y = pos.get("home_y", y) if isinstance(pos.get("home_y"), int) else y
 
         self.items = []            # 要说的话：[{kind, text, msg, at, expires, ...}]
+        self._bg_done = queue.Queue()   # run_bg 跑完的结果，poll_messages 里取
         self.signs = {}            # 扩展让她举的牌子：{名字: {expr, text, on_click, priority, at}}
         self.recent = []           # 最近收到的提醒，右键「消息」里能重新打开
         self.happy_until = 0.0
@@ -214,6 +218,7 @@ class Pet:
                 self.handle(msg)
             except Exception as exc:                               # noqa: BLE001
                 log("处理消息出错: %s" % exc)
+        self._drain_bg()
         self.root.after(200, self.poll_messages)
 
     def handle(self, p, quiet=False, replay=False):
@@ -299,6 +304,57 @@ class Pet:
         """点开一条提醒：扩展要接管就交给扩展，不然用自带的详情卡片。"""
         if not self.ext.first("on_open", self, msg):
             show_detail(self, msg)
+
+    def post(self, text, source, payload=None, persist=True, seconds=None):
+        """冒一条点了能打开的气泡。点它时框架调各扩展的 on_open(pet, msg)，
+        msg = {"source": source, **payload}，扩展按 source 认领自己的。
+        persist=True 一直挂着等你点；False 就 seconds（默认 15）秒后自己消失。"""
+        now = time.time()
+        it = {"kind": PERSIST if persist else TRANSIENT, "msg": dict(payload or {}, source=source),
+              "at": now, "text": text}
+        if not persist:
+            it["expires"] = now + (seconds or 15)
+        self.items.append(it)
+        return it
+
+    def clear_posts(self, source):
+        """收掉还挂着的、某个来源的气泡（比如已经打开看过了）。"""
+        self.items[:] = [it for it in self.items if (it.get("msg") or {}).get("source") != source]
+
+    def ext_cfg(self, name):
+        """config.json 里这个扩展自己那一段（没有就是空 dict）。"""
+        return self.cfg.get(name) or {}
+
+    def add_icons(self, folder):
+        """把 folder 下的 menu_<名字>.png（和 _hover.png）加进右键菜单的图标库，菜单项写 "icon": "名字" 就能用。"""
+        load_icons(folder, into=self.menu.icons)
+
+    def run_bg(self, fn, done=None):
+        """在后台线程跑 fn()（联网之类的慢事），跑完在主线程调 done(结果, 出错)。
+        出错时结果是 None、出错是异常；done 自己出错只记日志，不影响别的。"""
+        def work():
+            try:
+                self._bg_done.put((done, fn(), None))
+            except Exception as exc:                               # noqa: BLE001
+                self._bg_done.put((done, None, exc))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _drain_bg(self):
+        while True:
+            try:
+                done, res, err = self._bg_done.get_nowait()
+            except queue.Empty:
+                return
+            if done is None:
+                continue
+            try:
+                done(res, err)
+            except Exception:                                      # noqa: BLE001
+                log("后台任务回调出错:\n%s" % traceback.format_exc())
+
+    def expr(self, *names):
+        """皮肤里有的第一个表情；都没有就是 idle。"""
+        return next((n for n in names if n in self.skin), "idle")
 
     # ------------------------------------------------------------------ 当前说什么
     def current(self):

@@ -45,8 +45,20 @@
         她在回复里写 [[提醒: 明天 9点 交周报]]，聊天扩展把这一行拿掉，在主线程里调
         run("明天 9点 交周报")；run 返回一句话（比如「记下了：明天 09:00 交周报」）会显示在聊天窗口里。
 
-pet 上能用的：pet.say(文字, 秒数, fun=True) / pet.cheer(秒数) / pet.stats / pet.lines /
-pet.cfg（config.json） / pet.log(文字) / pet.quiet()（免打扰中：不重要的话先别说）。
+pet 上能用的：
+    pet.say(文字, 秒数, fun=True)        说一句话（不能点开）
+    pet.post(文字, source, payload, persist=True, seconds=None)
+                                         冒一条点了能打开的气泡；点它时调 on_open(pet, msg)，
+                                         msg = {"source": source, **payload}
+    pet.clear_posts(source)              收掉某个来源还挂着的气泡
+    pet.cheer(秒数) / pet.log(文字) / pet.stats / pet.lines
+    pet.cfg（config.json） / pet.ext_cfg(NAME)（自己那一段，没有就是 {}）
+    pet.quiet()（免打扰中：不重要的话先别说） / pet.off_duty()（休息时间）
+    pet.add_icons(目录)                  目录下的 menu_<名字>.png 加进菜单图标库
+    pet.run_bg(fn, done)                 后台线程跑 fn()，跑完在主线程调 done(结果, 异常)
+    pet.expr("表情", ...)                皮肤里有的第一个表情，都没有就是 idle
+另外：deskpet.card.single_panel(pet, key, 标题, build) 开同一个只开一个的小面板；
+deskpet.net.get_bytes / get_json(url, proxy, headers) 走代理的 HTTPS GET。
 任何一个扩展出错只记日志，不会把她搞挂。
 """
 

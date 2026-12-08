@@ -135,6 +135,47 @@ def link(parent, text, cb):
     return b
 
 
+_panels = {}
+
+
+def single_panel(pet, key, title, build, on_close=None):
+    """同一个 key 只开一个的面板：已经开着就提到最前面，返回 None；
+    没开就建一个（标题栏能拖、× 和 Esc 关）、调 build(top, body, head) 填内容、摆到她旁边，返回 top。
+
+        def build(top, body, head):
+            link(head, "刷新", ...)
+            ...
+        single_panel(pet, "my-panel", "标题", build)
+
+    on_close：关窗口时调（清理扩展自己记的状态）。
+    """
+    old = _panels.get(key)
+    if old is not None and old.winfo_exists():
+        old.deiconify()
+        old.lift()
+        return None
+
+    def close():
+        _panels.pop(key, None)
+        if on_close:
+            on_close()
+        if top.winfo_exists():
+            top.destroy()
+
+    top, body, head = panel(pet, title, close)
+    top.bind("<Escape>", lambda e: close())
+    _panels[key] = top
+    build(top, body, head)
+    place_near(pet, top)
+    return top
+
+
+def panel_alive(key):
+    """single_panel 开的这个面板还在不在。"""
+    old = _panels.get(key)
+    return old is not None and old.winfo_exists()
+
+
 def show_detail(pet, msg):
     """点开一条提醒、又没有扩展接管时：一张卡片显示标题和正文，有 url 就给个打开按钮。"""
     import webbrowser
