@@ -24,6 +24,7 @@
 
     玩法里要挪她的窗口用 move_pet(pet, x, y)；要说话用 pet.say(文字, 秒数, fun=True)
     —— fun=True 的气泡不算「有事」，不会把游戏本身打断。开始前要倒数用 Countdown。
+    要某个表情、皮肤里可能没有：pet.expr("yawn", "sit")（都没有就是 idle）。
 
 配置（config.json 的 play 段，默认值见 deskpet/config.py）：
     enabled          true         关掉就不再邀请
@@ -33,13 +34,14 @@
     invite_seconds   25           邀请多久没理就过期
 """
 
-import ctypes
 import importlib
 import math
 import os
 import pkgutil
 import random
 import time
+
+from deskpet.winapi import idle_seconds as user_idle_seconds     # noqa: F401  老名字，扩展在用
 
 MOVE_MS = 40
 
@@ -59,23 +61,14 @@ def load_all():
     return out
 
 
-def user_idle_seconds():
-    """你多久没碰鼠标键盘了（秒）。拿不到就当你在。"""
-    class LASTINPUTINFO(ctypes.Structure):
-        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
-    try:
-        info = LASTINPUTINFO()
-        info.cbSize = ctypes.sizeof(info)
-        ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
-        return (ctypes.windll.kernel32.GetTickCount() - info.dwTime) / 1000.0
-    except Exception:                                              # noqa: BLE001
-        return 0.0
+def clamp(pet, x, y):
+    """窗口左上角夹在屏幕里。"""
+    return max(0, min(int(x), pet.sw - pet.cw)), max(0, min(int(y), pet.sh - pet.ch))
 
 
 def move_pet(pet, x, y):
     """挪她的窗口（夹在屏幕里），气泡跟着走。"""
-    x = max(0, min(int(x), pet.sw - pet.cw))
-    y = max(0, min(int(y), pet.sh - pet.ch))
+    x, y = clamp(pet, x, y)
     pet.root.geometry("+%d+%d" % (x, y))
     pet.place_bubble()
     return x, y
@@ -127,7 +120,7 @@ class PlayManager:
     # ------------------------------------------------------------------ 状态
     @property
     def cfg(self):
-        return self.pet.cfg.get("play") or {}
+        return self.pet.cfg["play"]
 
     @property
     def active(self):
@@ -144,17 +137,17 @@ class PlayManager:
     def maybe_invite(self, now):
         """闲了很久、你人在、冷却过了、运气到了 —— 就发个邀请。每分钟最多判断一次。"""
         c = self.cfg
-        if not c.get("enabled", True) or self.invite or self.active or now < self.next_check:
+        if not c["enabled"] or self.invite or self.active or now < self.next_check:
             return
         self.next_check = now + 60
-        if now - self.last_busy < float(c.get("idle_minutes", 30)) * 60:
+        if now - self.last_busy < float(c["idle_minutes"]) * 60:
             return
         if now < self.cooldown_until or user_idle_seconds() > 120:
             return
-        stats = getattr(self.pet, "stats", None)
-        if stats and not stats.can_play():
+        stats = self.pet.stats
+        if not stats.can_play():
             return                                           # 累瘫了，不邀请
-        chance = float(c.get("chance", 0.35)) * (stats.invite_scale() if stats else 1)
+        chance = float(c["chance"]) * stats.invite_scale()
         if random.random() > chance:
             return
         self.invite_now(now)
@@ -167,9 +160,9 @@ class PlayManager:
         if not mods or self.invite or self.active:
             return False
         mod = random.choice(mods)
-        self.cooldown_until = now + float(self.cfg.get("cooldown_minutes", 60)) * 60
+        self.cooldown_until = now + float(self.cfg["cooldown_minutes"]) * 60
         self.invite = self.pet.add_invite(
-            mod.INVITE, float(self.cfg.get("invite_seconds", 25)),
+            mod.INVITE, float(self.cfg["invite_seconds"]),
             on_yes=lambda: self._yes(mod), on_expire=self.expire)
         self.pet.log("发出邀请：%s" % mod.TITLE)
         return True
@@ -179,8 +172,7 @@ class PlayManager:
         if self.game is not None:
             self.pet.say("已经在玩啦～", 2, fun=True)
             return
-        stats = getattr(self.pet, "stats", None)
-        if stats and not stats.can_play():
+        if not self.pet.stats.can_play():
             self.pet.say("太累了……让我歇会儿再陪你玩", 4, fun=True)
             return
         if self.invite is not None and self.invite in self.pet.items:
@@ -188,12 +180,11 @@ class PlayManager:
         self.invite = None
         self.returning = None
         # 刚陪你玩过，一会儿别又自己跑来邀请
-        self.cooldown_until = time.time() + float(self.cfg.get("cooldown_minutes", 60)) * 60
+        self.cooldown_until = time.time() + float(self.cfg["cooldown_minutes"]) * 60
         self.accept(mod)
 
     def _yes(self, mod):
-        if getattr(self.pet, "stats", None):
-            self.pet.stats.event("invite_yes")
+        self.pet.stats.event("invite_yes")
         self.accept(mod)
 
     def accept(self, mod):
@@ -201,20 +192,17 @@ class PlayManager:
         self.pet.log("开始玩：%s" % mod.TITLE)
         self.pet.behavior.interrupt()
         cfg = dict(self.cfg)
-        stats = getattr(self.pet, "stats", None)
-        if stats:
-            # 体力越少玩得越短；各玩法自己的时长键都按这个比例缩
-            for k in [k for k in cfg if k.endswith("_seconds") and k != "invite_seconds"] or []:
-                cfg[k] = float(cfg[k]) * stats.play_scale()
-            cfg.setdefault("chase_seconds", 45 * stats.play_scale())
+        # 体力越少玩得越短；各玩法自己的时长键都按这个比例缩
+        scale = self.pet.stats.play_scale()
+        for k in [k for k in cfg if k.endswith("_seconds") and k != "invite_seconds"]:
+            cfg[k] = float(cfg[k]) * scale
         self.game = mod.Play(self.pet, cfg)
         self.game.start()
 
     def expire(self):
         self.invite = None
         self.pet.log("邀请没人理，过期了")
-        if getattr(self.pet, "stats", None):
-            self.pet.stats.event("invite_ignored")
+        self.pet.stats.event("invite_ignored")
         self.pet.say("那下次再玩吧～", 4, fun=True)
 
     # ------------------------------------------------------------------ 进行中
@@ -239,9 +227,8 @@ class PlayManager:
             if r is not None:
                 return r
             self.pet.log("玩完了，回家")
-            if getattr(self.pet, "stats", None):
-                # 玩完一局（不是被打断的）：追到越多，好感多加一点（最多 +3）
-                self.pet.stats.event("play_done", bonus=min(getattr(self.game, "catches", 0), 3))
+            # 玩完一局（不是被打断的）：追到越多，好感多加一点（最多 +3）
+            self.pet.stats.event("play_done", bonus=min(getattr(self.game, "catches", 0), 3))
             self.game = None
             self._plan_return()
         if self.returning is not None:
@@ -269,4 +256,4 @@ class PlayManager:
         r["x"] += dx / dist * speed
         r["y"] += dy / dist * speed
         move_pet(self.pet, r["x"], r["y"])
-        return ("walk" if "walk" in self.pet.skin else "idle", dx < 0, 2)
+        return (self.pet.expr("walk"), dx < 0, 2)

@@ -4,13 +4,12 @@
     menu = BubbleMenu(root, key_color, owner=她的窗口, log=..., icons=load_icons(...))
     menu.open(cx, cy, items, side)      # cx, cy 是她在屏幕上的中心点
 
-每个泡泡是一个 dict（也兼容老写法的 tuple）：
+每个泡泡是一个 dict：
     {"label": "消息",                   泡泡上的字，**2~3 个字**（有图标时不显示，也别拿它当说明用）
      "tip": "构建完成",                  悬停时外侧标签的说明，**最多 4 个字**，默认 = label
      "cb": 回调,                         普通项：点了先收起菜单再执行；None = 灰掉不能点
      "sub": True,                        子菜单项：cb 返回下一层的泡泡列表
      "icon": "job"}                      可选：用皮肤里的 menu_job.png 当图标
-    老写法 (文字, 回调) / (文字, 回调, True) 也行。
 
 点子菜单项：这一圈缩回她身上，再冒出下一圈；下一圈的第一个是「返回」。层数不限。
 一圈最多 MAX_ITEMS 个，放不下自动分页：最后一个变「下一页」，翻过去后第一个功能位是「上一页」。
@@ -24,18 +23,17 @@
 所以菜单开着时直接每 50ms 看一眼鼠标键，按下时指针不在泡泡上、也不在她身上，才收起。
 """
 
-import ctypes
 import math
 import os
 import time
 
 import tkinter as tk
 
-from deskpet.theme import BG, FONT
+from deskpet import winapi
+from deskpet.card import overlay_window
+from deskpet.theme import BG, BUBBLE, BUBBLE_EDGE, FONT
 
-BUBBLE = "#2f7fd6"         # 泡泡蓝（和她头发同一个色系）
 BUBBLE_HOVER = "#4a9cf0"
-BUBBLE_EDGE = "#d4ebff"
 SHINE = "#bfe0ff"          # 左上角的高光
 DANGER = "#3b4a63"         # 「退出」「返回」用深灰蓝，和功能泡泡分开
 DANGER_HOVER = "#556580"
@@ -100,23 +98,16 @@ def _off_center(img):
             cy - (h - 1) / 2.0 if cy is not None else 0.0)
 
 
-def _mouse_down():
-    """左键或右键现在是不是按着（全局，不管点在哪个程序上）。"""
-    try:
-        gks = ctypes.windll.user32.GetAsyncKeyState
-        return bool(gks(0x01) & 0x8000 or gks(0x02) & 0x8000)
-    except Exception:                                              # noqa: BLE001
-        return False
-
-
 def _norm(item):
-    if isinstance(item, dict):
-        it = dict(item)
-    else:
-        it = {"label": item[0], "cb": item[1], "sub": len(item) > 2 and bool(item[2])}
+    it = dict(item)
     it.setdefault("tip", it["label"])
     it.setdefault("sub", False)
     return it
+
+
+def _width(text):
+    """按「一个汉字算 2、其他算 1」量文字宽度：泡泡名最多 6（三个字），悬停说明最多 8（四个字）。"""
+    return sum(2 if ord(ch) > 0x2E80 else 1 for ch in text.replace(" ", ""))
 
 
 def _dark(it):
@@ -150,21 +141,13 @@ class BubbleMenu:
     def is_open(self):
         return self.win is not None
 
-    @property
-    def depth(self):
-        return len(self.stack)
-
     # ------------------------------------------------------------------ 打开 / 收起
     def open(self, cx, cy, items, side="right"):
         """side: 她在屏幕哪半边（决定往哪边展开）。"""
         self.close()
         self.size = 2 * (R + D + 130)             # 多留一大圈给悬停时的文字标签（透明的，不挡点击）
         self.side = side
-        win = tk.Toplevel(self.root)
-        win.overrideredirect(True)
-        win.attributes("-topmost", True)
-        win.configure(bg=self.key)
-        win.wm_attributes("-transparentcolor", self.key)
+        win = overlay_window(self.root, key=self.key)
         win.geometry("%dx%d+%d+%d" % (self.size, self.size,
                                       cx - self.size // 2, cy - self.size // 2))
         c = tk.Canvas(win, width=self.size, height=self.size, bg=self.key, highlightthickness=0)
@@ -263,9 +246,9 @@ class BubbleMenu:
         start = center + span / 2
         out = []
         for i, it in enumerate(items):
-            if len(it["label"]) > 3:          # 名字只能是两三个字
+            if _width(it["label"]) > 6:
                 self.log("泡泡名太长：%s（提示：%s）" % (it["label"], it["tip"]))
-            if len(it["tip"].replace(" ", "")) > 4:   # 悬停说明最多 4 个字
+            if _width(it["tip"]) > 8:
                 self.log("泡泡说明太长：%s（%s）" % (it["tip"], it["label"]))
             a = math.radians(start - i * step)
             out.append((o + R * math.cos(a), o - R * math.sin(a), it))
@@ -462,7 +445,7 @@ class BubbleMenu:
         if self.win is None:
             self.watching = False
             return
-        down = _mouse_down()
+        down = winapi.mouse_down()
         if down and not self.was_down:                 # 刚按下去的那一刻
             x, y = self.root.winfo_pointerxy()
             it = self._target_at(x - self.win.winfo_rootx(), y - self.win.winfo_rooty())

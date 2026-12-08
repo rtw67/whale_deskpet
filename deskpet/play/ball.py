@@ -12,6 +12,7 @@ import time
 import tkinter as tk
 
 from deskpet import sprite
+from deskpet.card import overlay_window
 from deskpet.play import MOVE_MS
 
 NAME = "ball"
@@ -32,7 +33,7 @@ CHEER = {1: "好！", 5: "5 个！", 10: "10 个！好厉害～", 20: "20 个！
 class Play:
     def __init__(self, pet, cfg):
         self.pet = pet
-        self.duration = float(cfg.get("ball_seconds", 90))
+        self.duration = float(cfg["ball_seconds"])
         self.phase = "play"            # play / end / done
         self.phase_until = 0.0
         self.hits = 0
@@ -51,11 +52,7 @@ class Play:
         self.x = p.root.winfo_x() + p.cw / 2
         self.y = max(p.root.winfo_y() - 260, R + 10)
         self.vx, self.vy = random.uniform(-1, 1), 0.0
-        w = tk.Toplevel(p.root)
-        w.overrideredirect(True)
-        w.attributes("-topmost", True)
-        w.configure(bg=KEY)
-        w.wm_attributes("-transparentcolor", KEY)
+        w = overlay_window(p.root, key=KEY)
         c = tk.Canvas(w, width=2 * R + 4, height=2 * R + 4, bg=KEY, highlightthickness=0, cursor="hand2")
         c.pack()
         path = os.path.join(sprite.SKIN_DIR, "prop_ball.png")       # 皮肤里有沙滩球图就用
@@ -102,7 +99,7 @@ class Play:
         if self.phase == "end":
             if now < self.phase_until:
                 good = self.hits >= 10
-                return ("happy" if good else "oops" if "oops" in p.skin else "idle", False, 4)
+                return ("happy" if good else p.expr("oops"), False, 4)
             self.phase = "done"
             p.log("颠球：%d 个" % self.hits)
         return None

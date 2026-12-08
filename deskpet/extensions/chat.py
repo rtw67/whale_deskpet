@@ -72,7 +72,7 @@ import tkinter as tk
 from deskpet import sprite
 from deskpet.card import link, panel, place_near
 from deskpet.util import ROOT, data_path, load_json, save_json
-from deskpet.theme import BG, BTN2_BG, BTN_BG, BTN_FG, DETAIL_FG, FONT, MSG_FG
+from deskpet.theme import BG, BTN2_BG, BTN_BG, BTN_FG, DETAIL_FG, FONT, MSG_FG, TRACK
 
 NAME = "chat"
 
@@ -526,8 +526,7 @@ def _drain(pet):
             else:
                 # 窗口关了：冒个气泡，点开接着看
                 _s["unread"] = True
-                pet.items.append({"kind": "persist", "msg": {"source": "chat"}, "at": time.time(),
-                                  "text": "回你啦，点我看～" if not err else "刚才没回上来…点我看看"})
+                pet.post("回你啦，点我看～" if not err else "刚才没回上来…点我看看", "chat")
     except queue.Empty:
         pass
     pet.root.after(200, lambda: _drain(pet))
@@ -540,7 +539,7 @@ def _alive():
 
 
 def open_window(pet):
-    pet.items[:] = [it for it in pet.items if (it.get("msg") or {}).get("source") != "chat"]
+    pet.clear_posts("chat")
     _s["unread"] = False
     if _alive():
         _s["win"]["top"].deiconify()
@@ -579,7 +578,7 @@ def open_window(pet):
 
     row = tk.Frame(card, bg=BG)
     row.pack(fill="x", padx=10, pady=(6, 10))
-    entry = tk.Entry(row, bg="#2a3040", fg=MSG_FG, insertbackground=MSG_FG, relief="flat",
+    entry = tk.Entry(row, bg=TRACK, fg=MSG_FG, insertbackground=MSG_FG, relief="flat",
                      font=(FONT, 10))
     entry.pack(side="left", fill="x", expand=True, ipady=4)
     btn = tk.Button(row, text="发送", bg=BTN_BG, fg=BTN_FG, relief="flat", bd=0, padx=10,

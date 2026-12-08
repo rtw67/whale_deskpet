@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""两张小卡片：右键「状态」（好感度、心情、体力、今天的互动），以及提醒的详情。
+"""小窗口：右键「状态」的状态卡片、提醒的详情卡片、给扩展用的小面板，以及画云朵气泡。
 
 点卡片收起；状态卡片 10 秒后自己收起。
 """
@@ -8,26 +8,62 @@ from datetime import date
 
 import tkinter as tk
 
-from deskpet.theme import BG, BORDER, DETAIL_FG, FONT, MSG_FG, TITLE_FG
+from deskpet.theme import (BG, BORDER, BTN2_BG, BTN_BG, BTN_FG, BUBBLE, BUBBLE_EDGE, BUBBLE_HINT,
+                           BUBBLE_TEXT, DETAIL_FG, FONT, MSG_FG, TITLE_FG, TRACK)
 
-TRACK = "#2a3040"          # 进度条底槽
 # 每根条一个颜色；条旁边都写着名字和数值，颜色不是唯一的区分方式
 AFFECTION = "#e87ba4"
 MOOD = "#eda100"
 ENERGY = "#1baf7a"
-W = 260                    # 卡片宽
 BAR_W = 150
 
+# 云朵气泡的颜色（老名字，扩展可能在用）
+CLOUD, CLOUD_EDGE, CLOUD_TEXT, CLOUD_HINT = BUBBLE, BUBBLE_EDGE, BUBBLE_TEXT, BUBBLE_HINT
 
+
+def overlay_window(parent, key=None, border=None):
+    """无边框、置顶的小窗口。key：抠透明的颜色（窗口里这个颜色的地方透明）；border：描边色（窗口底色）。"""
+    w = tk.Toplevel(parent)
+    w.overrideredirect(True)
+    w.attributes("-topmost", True)
+    if key:
+        w.configure(bg=key)
+        w.wm_attributes("-transparentcolor", key)
+    elif border:
+        w.configure(bg=border)
+    return w
+
+
+def place_near(pet, win):
+    """把一个窗口摆在她旁边：她在右半边就放左边，底边和她的脚齐平。"""
+    win.update_idletasks()
+    cw, ch = win.winfo_reqwidth(), win.winfo_reqheight()
+    x, y = pet.root.winfo_x(), pet.root.winfo_y()
+    cx = x - cw - 8 if x > pet.sw // 2 else x + pet.cw + 8
+    cy = max(min(y + pet.ch - ch, pet.sh - ch - 50), 4)
+    win.geometry("+%d+%d" % (max(cx, 4), cy))
+
+
+def _card(pet):
+    """带描边的卡片窗口，返回 (窗口, 内容区)；点 / 调 close 收起。"""
+    win = overlay_window(pet.root, border=BORDER)
+    card = tk.Frame(win, bg=BG)
+    card.pack(padx=2, pady=2)
+    return win, card
+
+
+def _closer(win):
+    def close(e=None):
+        if win.winfo_exists():
+            win.destroy()
+    return close
+
+
+# ---------------------------------------------------------------------- 状态卡片
 def show_card(pet):
     s = pet.stats
     lv, title, start, nxt = s.level()
-    win = tk.Toplevel(pet.root)
-    win.overrideredirect(True)
-    win.attributes("-topmost", True)
-    win.configure(bg=BORDER)
-    card = tk.Frame(win, bg=BG)
-    card.pack(padx=2, pady=2)
+    win, card = _card(pet)
 
     days = (date.today() - date.fromisoformat(s.first_seen)).days + 1
     tk.Label(card, text="状态", bg=BG, fg=TITLE_FG,
@@ -55,19 +91,9 @@ def show_card(pet):
         hint = "已经是最高等级啦"
     tk.Label(card, text=hint, bg=BG, fg=DETAIL_FG, font=(FONT, 8)
              ).pack(anchor="w", padx=14, pady=(0, 12))
+    place_near(pet, win)
 
-    # 放在她旁边：她在右半边就放左边
-    win.update_idletasks()
-    cw, ch = win.winfo_reqwidth(), win.winfo_reqheight()
-    x, y = pet.root.winfo_x(), pet.root.winfo_y()
-    cx = x - cw - 8 if x > pet.sw // 2 else x + pet.cw + 8
-    cy = max(min(y + pet.ch - ch, pet.sh - ch - 50), 4)
-    win.geometry("+%d+%d" % (cx, cy))
-
-    def close(e=None):
-        if win.winfo_exists():
-            win.destroy()
-
+    close = _closer(win)
     for w in [win, card] + list(card.winfo_children()):
         w.bind("<Button-1>", close)
     win.after(10000, close)
@@ -93,25 +119,37 @@ def _bar(parent, name, frac, text, color):
     tk.Label(row, text=text, bg=BG, fg=DETAIL_FG, font=(FONT, 8)).pack(side="left")
 
 
-def place_near(pet, win):
-    """把一个窗口摆在她旁边：她在右半边就放左边，底边和她的脚齐平。"""
-    win.update_idletasks()
-    cw, ch = win.winfo_reqwidth(), win.winfo_reqheight()
-    x, y = pet.root.winfo_x(), pet.root.winfo_y()
-    cx = x - cw - 8 if x > pet.sw // 2 else x + pet.cw + 8
-    cy = max(min(y + pet.ch - ch, pet.sh - ch - 50), 4)
-    win.geometry("+%d+%d" % (max(cx, 4), cy))
+# ---------------------------------------------------------------------- 详情卡片
+def show_detail(pet, msg):
+    """点开一条提醒、又没有扩展接管时：一张卡片显示标题和正文，有 url 就给个打开按钮。"""
+    import webbrowser
+    win, card = _card(pet)
+    tk.Label(card, text=msg.get("title") or "", bg=BG, fg=TITLE_FG, font=(FONT, 10, "bold"),
+             wraplength=320, justify="left", anchor="w").pack(fill="x", padx=14, pady=(12, 4))
+    body = (msg.get("message") or "").strip()
+    if body:
+        tk.Label(card, text=body, bg=BG, fg=MSG_FG, font=(FONT, 9), wraplength=320,
+                 justify="left", anchor="w").pack(fill="x", padx=14)
+    row = tk.Frame(card, bg=BG)
+    row.pack(fill="x", padx=14, pady=(10, 12))
+    close = _closer(win)
+    if msg.get("url"):
+        tk.Button(row, text="打开链接", bg=BTN_BG, fg=BTN_FG, relief="flat", bd=0,
+                  padx=10, pady=2, font=(FONT, 9), cursor="hand2",
+                  command=lambda: (webbrowser.open(msg["url"]), close())).pack(side="left")
+    tk.Button(row, text="关闭", bg=BTN2_BG, fg=MSG_FG, relief="flat", bd=0, padx=10, pady=2,
+              font=(FONT, 9), cursor="hand2", command=close).pack(side="right")
+    place_near(pet, win)
+    return win
 
 
+# ---------------------------------------------------------------------- 给扩展用的面板
 def panel(pet, title, on_close):
     """无边框的小面板（聊天、跑代码用）：标题栏能拖，右上角 ×。返回 (窗口, 内容区, 标题栏)。
 
     标题栏右边还能再 pack(side="right") 别的小按钮。
     """
-    top = tk.Toplevel(pet.root)
-    top.overrideredirect(True)
-    top.attributes("-topmost", True)
-    top.configure(bg=BORDER)
+    top = overlay_window(pet.root, border=BORDER)
     body = tk.Frame(top, bg=BG)
     body.pack(padx=2, pady=2, fill="both", expand=True)
     head = tk.Frame(body, bg=BG)
@@ -176,68 +214,8 @@ def panel_alive(key):
     return old is not None and old.winfo_exists()
 
 
-def show_detail(pet, msg):
-    """点开一条提醒、又没有扩展接管时：一张卡片显示标题和正文，有 url 就给个打开按钮。"""
-    import webbrowser
-    win = tk.Toplevel(pet.root)
-    win.overrideredirect(True)
-    win.attributes("-topmost", True)
-    win.configure(bg=BORDER)
-    card = tk.Frame(win, bg=BG)
-    card.pack(padx=2, pady=2)
-    tk.Label(card, text=msg.get("title") or "", bg=BG, fg=TITLE_FG, font=(FONT, 10, "bold"),
-             wraplength=320, justify="left", anchor="w").pack(fill="x", padx=14, pady=(12, 4))
-    body = (msg.get("message") or "").strip()
-    if body:
-        tk.Label(card, text=body, bg=BG, fg=MSG_FG, font=(FONT, 9), wraplength=320,
-                 justify="left", anchor="w").pack(fill="x", padx=14)
-    row = tk.Frame(card, bg=BG)
-    row.pack(fill="x", padx=14, pady=(10, 12))
-
-    def close(e=None):
-        if win.winfo_exists():
-            win.destroy()
-
-    if msg.get("url"):
-        tk.Button(row, text="打开链接", bg="#3b82f6", fg="#ffffff", relief="flat", bd=0,
-                  padx=10, pady=2, font=(FONT, 9), cursor="hand2",
-                  command=lambda: (webbrowser.open(msg["url"]), close())).pack(side="left")
-    tk.Button(row, text="关闭", bg="#39415a", fg=MSG_FG, relief="flat", bd=0, padx=10, pady=2,
-              font=(FONT, 9), cursor="hand2", command=close).pack(side="right")
-    win.update_idletasks()
-    cw, ch = win.winfo_reqwidth(), win.winfo_reqheight()
-    x, y = pet.root.winfo_x(), pet.root.winfo_y()
-    cx = x - cw - 8 if x > pet.sw // 2 else x + pet.cw + 8
-    cy = max(min(y + pet.ch - ch, pet.sh - ch - 50), 4)
-    win.geometry("+%d+%d" % (cx, cy))
-    return win
-
-
 # ---------------------------------------------------------------------- 云朵气泡
-CLOUD = "#2f7fd6"          # 和右键泡泡同一个蓝
-CLOUD_EDGE = "#d4ebff"
-CLOUD_TEXT = "#ffffff"
-CLOUD_HINT = "#dcecff"
-
-
-def bubble_size(text, buttons=False, closable=False, font_px=17):
-    """按文字长短估一个云朵大小（多行文字按最宽的一行算）。
-
-    font_px 是实际字高（雅黑 9 号约 17 像素）：中文按一个字一个 font_px、
-    英文数字按 0.55 估，再加左右留白。
-    """
-    lines = text.split("\n") if text else [""]
-    wide = max(sum(font_px if ord(c) > 0x2E80 else font_px * 0.55 for c in ln) for ln in lines)
-    w = max(wide + 52, 130)
-    h = 34 + (font_px + 6) * len(lines)
-    if buttons:
-        w += 110
-    elif closable:
-        w += 16
-    return int(min(w, 400)), int(h)
-
-
-def cloud(canvas, x0, y0, x1, y1, tail=None, fill=CLOUD, outline=CLOUD_EDGE, width=2):
+def cloud(canvas, x0, y0, x1, y1, tail=None, fill=BUBBLE, outline=BUBBLE_EDGE, width=2):
     """在画布上画一朵云：用一圈鼓包当遮罩，拼出一整朵（描边在下面一层，先画大的深色再画小的）。
 
     tail: 尾巴尖的位置 (x, y)；None 就不画尾巴。

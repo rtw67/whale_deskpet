@@ -6,11 +6,10 @@
 配置（play 段）：chase_seconds 玩多久会累（默认 45，不算倒数）、chase_ready 倒数几秒（默认 3）
 """
 
-import math
 import time
 
 from deskpet.behavior import HOP_AIR, HOP_TICKS, hop_pose
-from deskpet.play import MOVE_MS, move_pet
+from deskpet.play import MOVE_MS, Countdown, move_pet
 
 NAME = "chase"
 TITLE = "追鼠标"
@@ -27,13 +26,11 @@ FAR = 260                  # 离得远就蹦着追
 class Play:
     def __init__(self, pet, cfg):
         self.pet = pet
-        self.duration = float(cfg.get("chase_seconds", 45))
-        self.ready = float(cfg.get("chase_ready", 3))
+        self.duration = float(cfg["chase_seconds"])
+        self.countdown = Countdown(pet, cfg["chase_ready"], first="我数到一就来抓你哦～", go=None)
         self.phase = "ready"           # ready / chase / caught / tired / rest / done
-        self.count = None              # 倒数到几了（换数字时才冒新气泡）
         self.phase_until = 0.0
         self.dir = 1
-        self.far = False
         self.catches = 0
         self.alive = False
         self.wait_away = False         # 刚追到：等指针跑远点再追，别原地反复「抓到」
@@ -42,13 +39,8 @@ class Play:
 
     # ------------------------------------------------------------------ 生命周期
     def start(self):
-        now = time.time()
         self.x, self.y = float(self.pet.root.winfo_x()), float(self.pet.root.winfo_y())
         self.alive = True
-        if self.ready > 0:
-            self.phase, self.phase_until = "ready", now + self.ready
-        else:
-            self._go(now)
         self.pet.root.after(MOVE_MS, self._move)
 
     def stop(self):
@@ -62,13 +54,8 @@ class Play:
     # ------------------------------------------------------------------ 每帧
     def step(self, now, t):
         if self.phase == "ready":
-            left = math.ceil(self.phase_until - now)
-            if left > 0:
-                if left != self.count:
-                    self.count = left
-                    first = "我数到一就来抓你哦～\n" if left == math.ceil(self.ready) else ""
-                    self.pet.say("%s%d…" % (first, left), 1.2, fun=True)
-                return ("stretch" if "stretch" in self.pet.skin else "idle", False, 6)
+            if self.countdown.step(now):                     # 倒数时伸个懒腰热身
+                return (self.pet.expr("stretch"), False, 6)
             self._go(now)
         # 到点就累 —— 不管正在追还是正在开心（之前只在「追」里判断，指针不动时会一直玩下去）
         if self.phase in ("chase", "caught") and now >= self.end_at:
@@ -86,12 +73,12 @@ class Play:
             return ("walk", self.dir < 0, 2)
         if self.phase == "tired":
             if now < self.phase_until:
-                return ("yawn" if "yawn" in self.pet.skin else "idle", False, 6)
+                return (self.pet.expr("yawn"), False, 6)
             self.phase, self.phase_until = "rest", now + 5
             self.pet.say("玩累了…歇会儿", 5, fun=True)
         if self.phase == "rest":
             if now < self.phase_until:
-                return ("sit" if "sit" in self.pet.skin else "idle", False, 6)
+                return (self.pet.expr("sit"), False, 6)
             self.phase = "done"
             self.pet.log("追鼠标：追到 %d 次" % self.catches)
         return None
@@ -141,9 +128,8 @@ class Play:
                              2, fun=True)
         else:
             self.moving = True
-            self.far = dist > FAR
             # 远了就蹦着追：一跳做完（回到地上）才决定下一步继续蹦还是改走
-            if self.hop_k or (self.far and "hop" in self.pet.skin):
+            if self.hop_k or (dist > FAR and "hop" in self.pet.skin):
                 self.hop_k = (self.hop_k + 1) % HOP_TICKS
                 lift, _, in_air = hop_pose(self.hop_k)
                 if in_air:                                   # 只在空中往前移

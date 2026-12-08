@@ -22,10 +22,8 @@
     "chase_seconds": 45,
     "chase_ready": 3,
     "freeze_seconds": 60,
-    "flee_seconds": 30,
-    "rice_seconds": 40,
-    "ball_seconds": 90
+    "ball_seconds": 90,
+    "hide_rounds": 6
   },
-  "water": {"enabled": false, "every_minutes": 60},
   "chat": {"enabled": false, "backend": "claude", "model": "sonnet"}
 }

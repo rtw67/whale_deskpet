@@ -35,8 +35,8 @@ it is not affiliated with or endorsed by DeepSeek.
 | `actions_source.png` | 小动作：stretch yawn look wave fish sit dance dust |
 | `peek_source.png` | 捉迷藏探头：peek_side（左边探头，右边用镜像）、peek_top（顶上倒挂），各带一张 _oops |
 | `extra_source.png` | 白底，每行 2/3/2/2 个：back（背影）、cover（捂眼），木头人数数用；rps_rock / rps_scissors / rps_paper，猜拳出拳；shy，聊天害羞。第 3 行撑伞、第 4 行左边安慰（画坏了：摸的是一团灰色）不切 |
-| `menu_icons8_source.png` / `icons9` | 股票、选股策略、番茄钟、代码、天气、剪贴板、免打扰时钟、喝水的图标；股票和扩展用的那几个切到扩展自己的 `icons/` 里，皮肤里只放框架用的（喝水、免打扰、到下班） |
-| `props_source.png` | 小游戏道具：prop_chili（接白饭的辣椒）、prop_ball（颠球的球） |
+| `menu_icons8_source.png` / `icons9` | 股票、选股策略、番茄钟、代码、天气、剪贴板、免打扰时钟、喝水的图标；股票和扩展用的那几个切到扩展自己的 `icons/` 里，皮肤里只放框架用的（免打扰、到下班） |
+| `props_source.png` | 小游戏道具：prop_ball（颠球的球） |
 | `menu_icons*_source.png` | 右键菜单泡泡图标 `menu_*.png`（每个都有 `_hover` 大一号） |
 
 重新切（几张图里角色 / 图标画得大小不一，用小数倍缩放对齐）：

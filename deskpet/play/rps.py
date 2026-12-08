@@ -6,6 +6,8 @@
 import random
 import time
 
+from deskpet.pet_menu import open_at_pet
+
 NAME = "rps"
 TITLE = "猜拳"
 INVITE = "石头剪刀布！三局两胜，敢不敢跟我比？"
@@ -60,7 +62,7 @@ class Play:
         p = self.pet
         if self.phase == "intro":
             if now < self.phase_until:
-                return ("wave" if "wave" in p.skin else "idle", False, 4)
+                return (p.expr("wave"), False, 4)
             self.asked = 0
             self._ask(now)
         if self.phase == "choose":
@@ -71,7 +73,7 @@ class Play:
                 if self.asked >= 2:
                     p.say("不玩了吗…那下次再比！", 3, fun=True)
                     self.phase, self.phase_until = "end", now + 3
-                    self.mood = "sit" if "sit" in p.skin else "idle"
+                    self.mood = p.expr("sit")
                 else:
                     p.say("快出拳呀～", 1.5, fun=True)
                     self._ask(now)
@@ -103,11 +105,7 @@ class Play:
         self.picked = None
         self.asked += 1
         self.phase, self.phase_until = "choose", now + 0.8
-        items = [{"label": h, "icon": ART[h], "cb": lambda h=h: self._pick(h)}
-                 for h in HANDS]
-        p.root.update_idletasks()
-        x, y = p.root.winfo_rootx(), p.root.winfo_rooty()
-        p.menu.open(x + p.cw // 2, y + p.ch // 2, items, "right" if x > p.sw // 2 else "left")
+        open_at_pet(p, [{"label": h, "icon": ART[h], "cb": lambda h=h: self._pick(h)} for h in HANDS])
 
     def _pick(self, hand):
         if self.alive and self.phase == "choose":
@@ -119,11 +117,11 @@ class Play:
         self.her_hand, self.revealed_at = me, now
         self.round += 1
         if you == me:
-            line, self.mood = "平局！再来～", "talk" if "talk" in p.skin else "idle"
+            line, self.mood = "平局！再来～", p.expr("talk")
         elif BEATS[you] == me:
             self.you += 1
             line = random.choice(["呜，这局你赢了…", "可恶！", "你怎么知道我要出这个！"])
-            self.mood = "oops" if "oops" in p.skin else "idle"
+            self.mood = p.expr("oops")
         else:
             self.me += 1
             line = random.choice(["我赢啦～", "嘿嘿，猜中了吧！", "这局归我！"])
@@ -135,9 +133,9 @@ class Play:
         p = self.pet
         if self.you > self.me:
             text = random.choice(["呜…你赢了！下次我一定赢回来", "不算不算！刚才我没准备好……好吧你赢了"])
-            self.mood = "oops" if "oops" in p.skin else "idle"
+            self.mood = p.expr("oops")
         else:
             text = "三局两胜，我赢啦～！"
-            self.mood = "dance" if "dance" in p.skin else "happy"
+            self.mood = p.expr("dance", "happy")
         p.say(text, 3.5, fun=True)
         self.phase, self.phase_until = "end", now + 3.5

@@ -14,11 +14,10 @@
 别的程序要通知她，发 {"_cmd": "event", "name": ...}，见 deskpet/link.py。
 """
 
-import json
 import time
 from datetime import datetime
 
-from deskpet.util import data_path, save_json
+from deskpet.util import data_path, load_json, save_json
 
 STATS_PATH = data_path("pet_stats.json")
 
@@ -30,6 +29,7 @@ MOOD_BASE = 60             # 心情没事时慢慢回到这里
 MOOD_DRIFT_MIN = 10        # 每多少分钟往基准回 1 点
 LONELY_HOURS = 2           # 上班时间多久没人理她，心情掉一点
 ENERGY_RECOVER_MIN = 1     # 歇着时每多少分钟恢复 1 点体力
+SAVE_EVERY = 300           # 心情、体力慢慢变的部分多久存一次盘（秒）
 
 # 事件：名字 -> (好感, 心情, 体力, 每天最多算几次（None 不限）, 说明)
 EVENTS = {
@@ -51,12 +51,7 @@ def _today():
 class Stats:
     def __init__(self, log=None):
         self.log = log or (lambda m: None)
-        d = {}
-        try:
-            with open(STATS_PATH, "r", encoding="utf-8") as fh:
-                d = json.load(fh)
-        except (OSError, ValueError):
-            pass
+        d = load_json(STATS_PATH, {}) or {}
         self.affection = int(d.get("affection", 0))
         self.mood = float(d.get("mood", MOOD_BASE))
         self.energy = float(d.get("energy", 100))
@@ -64,7 +59,7 @@ class Stats:
         self.counts = d.get("counts", {})        # 今天每种事件算了几次
         self.last_touch = float(d.get("last_touch", time.time()))   # 你最后一次跟她互动
         self.first_seen = d.get("first_seen", _today())
-        self._last_tick = time.time()
+        self._last_tick = self._saved_at = time.time()
         self._mood_acc = self._energy_acc = 0.0
         self.on_level_up = None                  # 升级回调 (等级, 称号)
         self._new_day_check()
@@ -113,8 +108,8 @@ class Stats:
         return gained
 
     def tick(self, now, resting, working_hours):
-        """working_hours: 现在是不是在她「醒着」的时间（config 的 work_start / work_end）。"""
-        """每个 tick 调一次。resting: 她现在没在动（发呆、坐着、睡觉）。"""
+        """每个 tick 调一次。resting: 她现在没在动（发呆、坐着、睡觉）；
+        working_hours: 现在是不是在她「醒着」的时间（config 的 work_start / work_end）。"""
         dt = now - self._last_tick
         self._last_tick = now
         if dt <= 0 or dt > 600:                  # 电脑睡眠醒来之类，别一下补太多
@@ -138,8 +133,11 @@ class Stats:
         if working_hours and now - self.last_touch > LONELY_HOURS * 3600:
             self.event("lonely")
             self.last_touch = now                # 下一次再等两小时
+        if now - self._saved_at >= SAVE_EVERY:   # 歇着恢复的体力也存一下，重启不丢
+            self.save()
 
     def save(self):
+        self._saved_at = time.time()
         save_json(STATS_PATH, {
             "affection": self.affection, "mood": round(self.mood, 1),
             "energy": round(self.energy, 1), "day": self.day, "counts": self.counts,

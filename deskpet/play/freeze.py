@@ -35,7 +35,7 @@ COUNTING = ["一、二、三……", "一——二——三——", "一二三�
 class Play:
     def __init__(self, pet, cfg):
         self.pet = pet
-        self.duration = float(cfg.get("freeze_seconds", 60))
+        self.duration = float(cfg["freeze_seconds"])
         self.phase = "run"             # run / rules / count / fake / watch / win / lose / done
         self.phase_until = 0.0
         self.catches = 0
@@ -75,7 +75,7 @@ class Play:
             self._end("lose")
         if self.phase == "rules":
             if now < self.phase_until:
-                return ("wave" if "wave" in p.skin else "idle", False, 4)
+                return (p.expr("wave"), False, 4)
             self.end_at = now + self.duration
             self._count(now)
         if self.phase == "count":
@@ -89,7 +89,7 @@ class Play:
                     self.trail = []
                     p.say(random.choice(HEARD), 1.0, fun=True)
                     self._watch(now, heard=True)
-                    return ("alarm" if "alarm" in p.skin else "look", self._toward(), 4)
+                    return (p.expr("alarm", "look"), self._toward(), 4)
             if now >= self.phase_until:
                 if not self.faked and random.random() < FAKE:
                     self.faked = True
@@ -115,11 +115,11 @@ class Play:
                     p.say("动了动了！看到你啦～我赢了！", 3, fun=True)
                     self._end("lose")
                     return ("happy", False, 4)
-            return ("alarm" if "alarm" in p.skin else "look", self._toward(), 4)
+            return (p.expr("alarm", "look"), self._toward(), 4)
         if self.phase in ("win", "lose"):
             if now < self.phase_until:
                 if self.phase == "win":
-                    return ("oops" if "oops" in p.skin else "idle", False, 4)
+                    return (p.expr("oops"), False, 4)
                 return ("happy", False, 4)
             self.phase = "done"
             p.log("木头人：%s" % ("你赢了" if self.catches else "她赢了"))

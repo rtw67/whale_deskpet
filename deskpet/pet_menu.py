@@ -1,0 +1,133 @@
+# -*- coding: utf-8 -*-
+"""右键菜单里框架自己的那些泡泡：消息、互动、免打扰、设置、复位、重启、退出，以及第一层的排序。"""
+
+import os
+import shutil
+import time
+from datetime import datetime
+
+from deskpet import autostart, config
+from deskpet.util import DATA_DIR, ROOT
+
+
+def open_menu(pet):
+    """右键：身边冒一圈蓝泡泡。再右键一次收起。"""
+    if pet.menu.is_open:
+        pet.menu.close("再右键一次")
+        return
+    pet.log("右键：打开菜单")
+    items = [
+        {"label": "消息", "tip": "提醒记录", "cb": lambda: recent_entries(pet), "sub": True},
+        {"label": "互动", "cb": lambda: interact_entries(pet), "sub": True},
+    ]
+    for more in pet.ext.call("menu_items", pet):
+        items += list(more or [])
+    if pet.dnd.dnd():
+        items.append({"label": "免打扰", "icon": "dnd", "tip": "勿扰中", "cb": pet.end_dnd})
+    else:
+        items.append({"label": "免打扰", "icon": "dnd", "tip": "勿扰模式",
+                      "cb": lambda: dnd_entries(pet), "sub": True})
+    items += [
+        {"label": "设置", "icon": "gear", "cb": lambda: settings_entries(pet), "sub": True},
+        {"label": "复位", "tip": "默认位置", "cb": pet.reset_pos, "priority": -90},
+        {"label": "重启", "icon": "refresh", "tip": "重新启动", "cb": pet.restart, "priority": -95},
+        {"label": "退出", "cb": pet.quit, "priority": -100},
+    ]
+    open_at_pet(pet, order(pet.cfg, items))
+
+
+def open_at_pet(pet, items):
+    """在她身边打开一圈泡泡（她在屏幕右半边就往左上展开）。玩法自己弹菜单也用这个。"""
+    pet.root.update_idletasks()             # 窗口刚建好还没摆到位时，读到的坐标会是 0
+    x, y = pet.root.winfo_rootx(), pet.root.winfo_rooty()
+    pet.menu.open(x + pet.cw // 2, y + pet.ch // 2, items, "right" if x > pet.sw // 2 else "left")
+
+
+def order(cfg, items):
+    """第一层泡泡按优先级排：大的在前，一样大的保持原来的顺序；一页放不下菜单自己翻页。
+
+    优先级 = config.json 的 menu_priority 里按名字（或菜单项的 key）配的数，
+    没配就用菜单项自己带的 priority，都没有就是 0。「复位」「重启」「退出」默认 -90 / -95 / -100，排最后。
+        "menu_priority": {"工作": 100, "专注": -10}
+    """
+    conf = cfg.get("menu_priority") or {}
+
+    def prio(it):
+        for k in (it.get("key"), it.get("label")):
+            if k in conf:
+                try:
+                    return float(conf[k])
+                except (TypeError, ValueError):
+                    break
+        return float(it.get("priority", 0))
+
+    return sorted(items, key=prio, reverse=True)       # sorted 是稳定的：同优先级不打乱
+
+
+def recent_entries(pet):
+    """「消息」子菜单：最近收到的提醒，泡泡上写时间，悬停看标题，点了重新打开。"""
+    out = []
+    for r in pet.recent:                    # 最多 15 条，一圈放不下菜单会自己分页
+        hm = time.strftime("%H:%M", time.localtime(r["at"]))
+        out.append({"label": hm, "tip": (r["title"] or hm)[:4],
+                    "cb": lambda m=r["msg"]: pet.open_message(m)})
+    return out
+
+
+def interact_entries(pet):
+    """「互动」子菜单：游戏、投喂、状态。"""
+    return [
+        {"label": "游戏", "tip": "小游戏", "cb": lambda: game_entries(pet), "sub": True},
+        {"label": "投喂", "tip": "白饭", "cb": pet.social.feed},
+        {"label": "状态", "tip": "属性数值", "cb": pet.social.show_status},
+    ]
+
+
+def game_entries(pet):
+    """「游戏」子菜单：能玩的游戏，点了直接开始（你主动叫的，不用再发邀请）。"""
+    return [{"label": m.TITLE, "tip": getattr(m, "DESC", m.TITLE), "icon": getattr(m, "ICON", None),
+             "cb": lambda m=m: pet.play.start_now(m)} for m in pet.play.available()]
+
+
+def dnd_entries(pet):
+    """「免打扰」子菜单：多久。下班前才有「至下班」。"""
+    out = [{"label": "半小时", "icon": "dnd30", "cb": lambda: pet.start_dnd(30 * 60)},
+           {"label": "1小时", "icon": "dnd60", "cb": lambda: pet.start_dnd(3600)},
+           {"label": "2小时", "icon": "dnd120", "cb": lambda: pet.start_dnd(7200)}]
+    now = datetime.now()
+    left = config.minutes(pet.cfg, "work_end") * 60 - (now.hour * 3600 + now.minute * 60 + now.second)
+    if not pet.off_duty() and left > 60:
+        out.append({"label": "至下班", "tip": "至下班", "icon": "offwork", "cb": lambda: pet.start_dnd(left)})
+    return out
+
+
+def settings_entries(pet):
+    on = autostart.enabled()
+    return [
+        {"label": "自启", "icon": "power", "tip": "已开启" if on else "已关闭",
+         "cb": lambda: toggle_autostart(pet)},
+        {"label": "配置", "icon": "gear", "tip": "配置文件", "cb": open_config},
+        {"label": "数据", "icon": "folder", "tip": "数据目录", "cb": lambda: os.startfile(DATA_DIR)},
+    ]
+
+
+def toggle_autostart(pet):
+    try:
+        if autostart.enabled():
+            autostart.disable()
+            pet.say("好，开机就不自己跑出来了", 4, fun=True)
+        else:
+            autostart.enable(pet.ext_dirs)
+            pet.say("好～以后开机我就自己出来！", 4, fun=True)
+        pet.log("开机自启：%s" % ("开" if autostart.enabled() else "关"))
+    except OSError as e:
+        pet.log("开机自启设置失败：%s" % e)
+        pet.say("没设置成功…（%s）" % e, 6)
+
+
+def open_config():
+    """打开 config.json；还没有就先照着 config.example.json 复制一份。"""
+    path = config.CONFIG_PATH
+    if not os.path.exists(path):
+        shutil.copyfile(os.path.join(ROOT, "config.example.json"), path)
+    os.startfile(path)

@@ -15,13 +15,12 @@
 配置（play 段）：hide_rounds 一共探几次头（默认 6）
 """
 
-import ctypes
 import random
 import time
 
-import tkinter as tk
-
-from deskpet.play import MOVE_MS
+from deskpet.play import MOVE_MS, clamp
+from deskpet.sprite import flipped
+from deskpet.winapi import free_edges
 
 NAME = "hide"
 TITLE = "捉迷藏"
@@ -46,30 +45,6 @@ CAUGHT = ["被你找到啦！", "呀，又被发现了", "眼神好好…", "这
 MISSED = ["嘿嘿，没抓到～", "太慢啦！"]
 
 
-def _rot180(img):
-    """转 180 度：Tk 的 copy 两个方向都给负的 subsample 就行。"""
-    out = tk.PhotoImage()
-    out.tk.call(out, "copy", img, "-subsample", -1, -1)
-    return out
-
-
-def _free_edges(sw):
-    """哪几条边外面没有别的屏幕（虚拟桌面的范围和主屏比）。拿不到就当只有一块屏。"""
-    try:
-        gsm = ctypes.windll.user32.GetSystemMetrics
-        vx, vy, vw = gsm(76), gsm(77), gsm(78)
-    except Exception:                                              # noqa: BLE001
-        return ["left", "right", "top"]
-    edges = []
-    if vx >= 0:
-        edges.append("left")
-    if vx + vw <= sw:
-        edges.append("right")
-    if vy >= 0:
-        edges.append("top")
-    return edges or ["right"]
-
-
 def _dims(frames):
     return max(f.width() for f in frames), max(f.height() for f in frames)
 
@@ -77,7 +52,7 @@ def _dims(frames):
 class Play:
     def __init__(self, pet, cfg):
         self.pet = pet
-        self.rounds = int(cfg.get("hide_rounds", 6))
+        self.rounds = int(cfg["hide_rounds"])
         self.round = 0
         self.catches = 0               # 捉到几次（玩完按这个加好感）
         self.phase = "intro"           # intro / hidden / in / peek / out / caught / reveal / done
@@ -94,13 +69,13 @@ class Play:
     def start(self):
         p = self.pet
         skin = p.skin or {}
-        self.edges = _free_edges(p.sw)
+        self.edges = free_edges(p.sw)
         self.art_side = "peek_side" in skin
         self.art_top = "peek_top" in skin
         if not self.art_top:
             for e in FLIP_EXPRS:
                 if e in skin:
-                    skin["hide_top_" + e] = [_rot180(f) for f in skin[e]]
+                    skin["hide_top_" + e] = [flipped(f, x=True, y=True) for f in skin[e]]   # 转 180 度
                     self.added.append("hide_top_" + e)
         # 站着的身子在窗口里的位置：底边居中、离底 4 像素（和 sprite.draw 一致）
         w = _dims(skin.get("look") or skin["idle"])[0] if skin else p.cw - 16
@@ -134,7 +109,7 @@ class Play:
         if self.phase == "reveal":
             return ("happy" if self.catches * 2 >= self.rounds else "sit", False, 6)
         if self.phase == "intro":
-            return ("wave" if "wave" in self.pet.skin else "happy", False, 5)
+            return (self.pet.expr("wave", "happy"), False, 5)
         skin = self.pet.skin
         caught = self.phase == "caught"
         right = self.edge == "right"
@@ -150,7 +125,7 @@ class Play:
             return ("peek_side", right, blink)
         # 凑合版：左看右看、偶尔眨眼；顶上用转过 180 度的图
         if caught:
-            e = "oops" if "oops" in skin else "happy"
+            e = self.pet.expr("oops", "happy")
         else:
             e = "blink" if t % 18 in (0, 1) else "look" if (t // 10) % 2 else "idle"
         if self.edge == "top":
@@ -291,7 +266,6 @@ class Play:
         # 被打断时人可能还在屏幕外：先拉回屏幕里，回家的路才走得到
         p = self.pet
         x, y = p.root.winfo_x(), p.root.winfo_y()
-        cx = min(max(x, 0), p.sw - p.cw)
-        cy = min(max(y, 0), p.sh - p.ch)
+        cx, cy = clamp(p, x, y)
         if (cx, cy) != (x, y):
             p.root.geometry("+%d+%d" % (cx, cy))

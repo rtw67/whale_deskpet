@@ -11,7 +11,7 @@
   小动作  原地做一会儿：吃白饭、开心、扭头、摇尾巴、伸懒腰、打哈欠、张望、挥手、
           摸鱼、坐下、跳舞、掸灰……
   移动    在「家」附近左右溜达：普通走 / 背手踱步 / 小跳 / 翻滚（滚完晕一下）。
-          「家」= 你最后一次把她拖到的位置，最多离家 HOME_RANGE 像素，不会越走越远去挡东西。
+          「家」= 你最后一次把她拖到的位置，最多离家 home_range 像素（config），不会越走越远去挡东西。
 
 图都是「有就用，没有就退回」：新动作的图放进皮肤目录就自动生效，见 sprite.py。
 走路类的图只画朝右的，朝左时程序镜像；翻滚只要一张抱成球的 roll_1，程序转 4 个角度。
@@ -21,8 +21,6 @@ import math
 import random
 import time
 
-HOME_RANGE = 260           # 离家最远多少像素（横向）
-HOME_RISE = 110            # 最多比家高多少像素（往上溜达，不会往下钻进任务栏）
 TRIP_LEGS = (1, 4)         # 一趟溜达分几段：走一段、停一下、再走
 CROSS_CHANCE = 0.08        # 偶尔来一趟「路过」：横穿大半个屏幕再回家
 MOVE_MS = 40               # 移动时窗口挪位置的间隔（比动画 tick 密，走起来不卡）
@@ -63,7 +61,7 @@ def hop_pose(k):
 
     姿势跟着高度走：离地才是腾空图（hop_2），贴地时一定是下蹲图（hop_1）——
     之前腾空图配着贴地平移，看着像浮在空中滑行。
-    追鼠标（ui/pet_play/chase.py）也用这个。
+    追鼠标（play/chase.py）也用这个。
     """
     k %= HOP_TICKS
     if k < HOP_CROUCH or k >= HOP_CROUCH + HOP_AIR:
@@ -77,6 +75,7 @@ class Behavior:
         self.pet = pet
         self.action = None         # {"name", "expr", "flip", "until"}
         self.move = None           # {"style", "x", "target", "dir", "base_y", "k"}
+        self.gen = 0               # 第几趟溜达：打断后马上又开一趟时，上一趟残留的定时器认出自己过期了
         self.next_action = time.time() + random.uniform(6, 12)
         self.next_move = time.time() + random.uniform(20, 40)
 
@@ -100,12 +99,12 @@ class Behavior:
             if now < self.action["until"]:
                 return self.action["expr"], self.action["flip"], FAST.get(self.action["name"])
             self.action = None
-        if cfg.get("wander", True) and now >= self.next_move:
-            self.next_move = now + random.uniform(*cfg.get("wander_gap", [40, 120]))
+        if cfg["wander"] and now >= self.next_move:
+            self.next_move = now + random.uniform(*cfg["wander_gap"])
             if self._start_move():
                 return self._move_frame(t)
         if now >= self.next_action:
-            self.next_action = now + random.uniform(*cfg.get("action_gap", [8, 20]))
+            self.next_action = now + random.uniform(*cfg["action_gap"])
             self._start_action(now)
         return None
 
@@ -129,8 +128,7 @@ class Behavior:
             return
         if name not in names:
             # 按心情 / 体力加权：开心多跳舞挥手，闷闷的、累了多坐着打哈欠（见 stats.py）
-            stats = getattr(self.pet, "stats", None)
-            w = stats.action_weights() if stats else {}
+            w = self.pet.stats.action_weights()
             name = random.choices(names, [w.get(n, 1) for n in names])[0]
         expr, dur, _ = ACTIONS[name]
         dur = duration or dur
@@ -147,8 +145,7 @@ class Behavior:
         之前每趟都是「在一条水平线上随便挑个 x 直线走过去」，加上家贴着屏幕边，
         看起来永远是同一条线来回 —— 现在落脚点是二维的、分好几段、每段走法和路线都不一样。
         """
-        stats = getattr(self.pet, "stats", None)
-        if stats and not stats.can_wander():
+        if not self.pet.stats.can_wander():
             return False                                     # 累了，不想动
         if not self._styles():
             return False
@@ -172,13 +169,13 @@ class Behavior:
                 cx, cy = tx, ty
         self.move = {"stops": stops, "x": x, "y": y}
         self._next_leg()
-        p.root.after(MOVE_MS, self._tick_move)
+        self.gen += 1
+        p.root.after(MOVE_MS, self._tick_move, self.gen)
         return True
 
     def _cross_chance(self):
         """「路过」的概率：活动范围本来就不大的话（家贴着屏幕边、或者调小了范围），基本不横穿。"""
-        p = self.pet
-        c = p.cfg.get("cross_chance")
+        c = self.pet.cfg.get("cross_chance")
         if c is not None:
             return float(c)
         lo_x, hi_x, _, _ = self._area()
@@ -192,7 +189,7 @@ class Behavior:
         """能溜达的范围：家附近，但家贴着屏幕边时整体往里挪，两边都有地方走。"""
         p = self.pet
         min_x, max_x = 10, p.sw - p.cw - 10
-        rng = float(p.cfg.get("home_range", HOME_RANGE))
+        rng = float(p.cfg["home_range"])
         lo, hi = p.home_x - rng, p.home_x + rng
         if lo < min_x:
             hi, lo = min(max_x, hi + (min_x - lo)), min_x
@@ -200,7 +197,7 @@ class Behavior:
             lo, hi = max(min_x, lo - (hi - max_x)), max_x
         base = min(p.home_y, p.sh - p.ch - 40)
         # 左右范围和高度都能在 config.json 里调：home_range / home_rise
-        rise = float(p.cfg.get("home_rise", HOME_RISE))
+        rise = float(p.cfg["home_rise"])
         return lo, hi, max(10, base - rise), base
 
     def _next_leg(self):
@@ -217,16 +214,16 @@ class Behavior:
                  done=0.0, k=0, dir=1 if tx >= m["x"] else -1,
                  bend=random.uniform(-0.25, 0.25) * min(dist, 300))   # 弧线鼓出去多少
 
-    def _tick_move(self):
+    def _tick_move(self, gen):
         m = self.move
-        if m is None:
+        if m is None or gen != self.gen:
             return
         if m.get("pause", 0) > 0:                            # 两段之间停一下（step 里放动作）
             m["pause"] -= 1
             if m["pause"] == 0:
                 self.action = None
                 self._next_leg()
-            self.pet.root.after(MOVE_MS, self._tick_move)
+            self.pet.root.after(MOVE_MS, self._tick_move, gen)
             return
         speed = MOVES[m["style"]][0]
         m["k"] += 1
@@ -263,12 +260,11 @@ class Behavior:
                 m["pause"] = random.randint(15, 60)          # 0.6 ~ 2.4 秒
                 if random.random() < 0.6:
                     self._start_action(time.time(), random.choice(["look", "turn", "wave"]))
-                self.pet.root.after(MOVE_MS, self._tick_move)
+                self.pet.root.after(MOVE_MS, self._tick_move, gen)
                 return
             style = m["style"]
             self._stop_move(save=True)
-            if getattr(self.pet, "stats", None):
-                self.pet.stats.event("move")                 # 溜达一趟花一点体力
+            self.pet.stats.event("move")                     # 溜达一趟花一点体力
             # 滚完晕一下；走完有时停下来张望
             now = time.time()
             if style == "roll" and self.has("dizzy"):
@@ -276,7 +272,7 @@ class Behavior:
             elif random.random() < 0.5:
                 self._start_action(now, random.choice(["look", "turn", "wave", "cheer"]))
             return
-        self.pet.root.after(MOVE_MS, self._tick_move)
+        self.pet.root.after(MOVE_MS, self._tick_move, gen)
 
     def _stop_move(self, save):
         m, self.move = self.move, None

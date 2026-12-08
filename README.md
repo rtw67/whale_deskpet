@@ -17,8 +17,6 @@
   - 追鼠标：她追你的鼠标
   - 捉迷藏：她从屏幕边探头，缩回去之前点到她算捉到
   - 木头人：她数数时偷偷靠近，回头时鼠标不许动，甩太快会被她听到
-  - 抓住她：她躲着鼠标跑，逼急了会翻滚闪开，限时点到她
-  - 接白饭：左右挪鼠标指挥她接掉下来的白饭和小鱼，别接辣椒
   - 猜拳：点泡泡出拳，三局两胜
   - 颠球：点球把它颠起来，别让它掉地上
 - **好感度 / 心情 / 体力**：摸摸、喂饭、陪玩都会涨好感，好感越高解锁越多台词。只加分、不惩罚、不需要每天照顾。
@@ -89,9 +87,30 @@ $w = New-Object IO.StreamWriter($c.GetStream()); $w.WriteLine('{"title":"备份�
 - `chat_actions(pet)` 聊天时她能帮你做的事：她在回复里写 `[[名字: 内容]]`，你的函数去做（比如记一条待办）
 - 冒不要紧的话之前先看 `pet.quiet()`：免打扰中就先别说
 - `setup(pet)` 里注册自己的好感事件、加台词
+- 现成的工具：`pet.post` 冒能点开的气泡、`pet.run_bg` 后台联网、`card.single_panel` 开小面板、`deskpet.net` 走代理的 HTTPS
 
-完整约定见 [`deskpet/extensions/__init__.py`](deskpet/extensions/__init__.py)，
-示例见 [`deskpet/extensions/water.py`](deskpet/extensions/water.py)（喝水提醒，默认关着）。
+一个最小的扩展（每小时提醒喝水，点她 = 喝过了）：
+
+```python
+import time
+
+NAME = "water"
+_last = [time.time()]
+
+
+def poll(pet, now):
+    if now - _last[0] > 3600 and not pet.quiet():
+        pet.set_sign("water", expr="alarm", text="该喝水啦", on_click=lambda: drank(pet))
+
+
+def drank(pet):
+    _last[0] = time.time()
+    pet.clear_sign("water")
+    pet.say("咕嘟咕嘟～", 3, fun=True)
+```
+
+完整约定见 [`deskpet/extensions/__init__.py`](deskpet/extensions/__init__.py)，内置的聊天扩展
+[`chat.py`](deskpet/extensions/chat.py) 是个完整的例子。
 
 **玩法**也是插件：在 `deskpet/play/` 加一个文件，约定见 [`deskpet/play/__init__.py`](deskpet/play/__init__.py)，
 [`chase.py`](deskpet/play/chase.py) 是模板。
@@ -131,9 +150,7 @@ Pure Python standard library (tkinter) — **no pip install needed**.
 - **Play** — after a long idle stretch she may invite you to a game, or start one from the menu. Games are plugins:
   *chase the cursor*; *hide-and-seek* (she peeks in from a screen edge — click her before she ducks back);
   *red light, green light* (sneak up while she counts, freeze when she turns — flicking the mouse gets you heard);
-  *catch her* (she runs from the cursor and rolls away when cornered); *rice catcher* (steer her under falling rice
-  and fish, dodge the chili); *rock-paper-scissors* (best of three via bubble buttons); *keepy-uppy* (click the ball
-  to keep it in the air).
+  *rock-paper-scissors* (best of three via bubble buttons); *keepy-uppy* (click the ball to keep it in the air).
 - **Affection / mood / energy** — petting, feeding and playing raise affection and unlock more lines.
   Positive only: no penalties, no daily chores.
 - **Chat** (off by default) — right-click → Chat to talk to her, either through your local Claude Code
@@ -183,9 +200,10 @@ CLI: `python pet.py --say "hello"`, `python pet.py --play`. Connecting without s
 Drop a `.py` into `deskpet/extensions/`, or load a directory with `--ext-dir DIR` / `extension_dirs`
 in `config.json`. Hooks (all optional): `setup`, `poll` (every 3 s; use `pet.set_sign` / `pet.clear_sign`),
 `on_message`, `on_open`, `on_event`, `menu_items`, `chat_context` (tell her things while chatting),
-`chat_actions` (things she can do from chat via `[[tag: text]]`). Check `pet.quiet()` before small talk. See
-[`deskpet/extensions/__init__.py`](deskpet/extensions/__init__.py) and the example
-[`water.py`](deskpet/extensions/water.py). Games live in `deskpet/play/` — see
+`chat_actions` (things she can do from chat via `[[tag: text]]`). Check `pet.quiet()` before small talk.
+Helpers: `pet.post` (clickable bubbles), `pet.run_bg` (background work), `card.single_panel`, `deskpet.net`
+(HTTPS through a proxy). See [`deskpet/extensions/__init__.py`](deskpet/extensions/__init__.py); the built-in
+[`chat.py`](deskpet/extensions/chat.py) is a full example. Games live in `deskpet/play/` — see
 [`deskpet/play/__init__.py`](deskpet/play/__init__.py).
 
 ## Skins

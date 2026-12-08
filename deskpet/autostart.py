@@ -27,11 +27,16 @@ def _pythonw():
     return exe
 
 
-def enable(ext_dirs=()):
+def launch_args(ext_dirs=()):
+    """拉起「和现在这只一样」的她：同一个 Python（用不弹黑框的 pythonw）、同样的 --ext-dir。"""
     args = [_pythonw(), os.path.join(ROOT, "pet.py")]
     for d in ext_dirs:
         args += ["--ext-dir", d]
-    cmd = " ".join('"%s"' % a for a in args)
+    return args
+
+
+def enable(ext_dirs=()):
+    cmd = " ".join('"%s"' % a for a in launch_args(ext_dirs))
 
     def vbs(s):                                    # VBS 字符串：两头加引号，里面的引号写两遍
         return '"%s"' % s.replace('"', '""')
