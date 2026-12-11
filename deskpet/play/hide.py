@@ -26,7 +26,7 @@ NAME = "hide"
 TITLE = "捉迷藏"
 INVITE = "陪我玩捉迷藏好不好？我藏，你来找！"
 DESC = "捉迷藏"
-ICON = "search"
+ICON = "hide"
 NEED = ("walk",)
 
 SHOW = 0.45                # 没有探头图时：露出多少（身子的比例）

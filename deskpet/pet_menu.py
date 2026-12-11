@@ -160,7 +160,7 @@ def settings_entries(pet):
     return [
         {"label": "自启", "icon": "power", "tip": "已开启" if on else "已关闭",
          "cb": lambda: toggle_autostart(pet)},
-        {"label": "配置", "icon": "gear", "tip": "配置文件", "cb": open_config},
+        {"label": "配置", "icon": "config", "tip": "配置文件", "cb": open_config},
         {"label": "数据", "icon": "folder", "tip": "数据目录", "cb": lambda: os.startfile(DATA_DIR)},
     ]
 

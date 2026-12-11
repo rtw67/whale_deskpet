@@ -36,6 +36,7 @@ it is not affiliated with or endorsed by DeepSeek.
 | `peek_source.png` | 捉迷藏探头：peek_side（左边探头，右边用镜像）、peek_top（顶上倒挂），各带一张 _oops |
 | `extra_source.png` | 白底，每行 2/3/2/2 个：back（背影）、cover（捂眼），木头人数数用；rps_rock / rps_scissors / rps_paper，猜拳出拳；shy，聊天害羞。第 3 行撑伞、第 4 行左边安慰（画坏了：摸的是一团灰色）不切 |
 | `menu_icons8_source.png` / `icons9` | 股票、选股策略、番茄钟、代码、天气、剪贴板、免打扰时钟、喝水的图标；股票和扩展用的那几个切到扩展自己的 `icons/` 里，皮肤里只放框架用的（免打扰、到下班） |
+| `menu_icons10_source.png` | 股票子菜单（财报、盘面、资讯、关注、技术、盯盘）、技术选股策略（底量、新高、多头、金叉、MACD）、番茄钟 25 / 50 分和休息、捉迷藏、配置文件；同样按扩展分开切，皮肤里只放 hide、config |
 | `props_source.png` | 小游戏道具：prop_ball（颠球的球） |
 | `menu_icons*_source.png` | 右键菜单泡泡图标 `menu_*.png`（每个都有 `_hover` 大一号） |
 
@@ -61,8 +62,11 @@ python tools/slice_sheet.py skins/whale/source/menu_icons7_source.png --white-bg
 python tools/slice_sheet.py skins/whale/source/menu_icons8_source.png --white-bg --cols 4 --rows 4 --each --scale 4.65 --out <自建扩展>/icons --names=menu_stock,menu_report,menu_analyze,menu_screen,menu_breakout,menu_flow,menu_trend,menu_pullback,menu_oversold,menu_balance,menu_dl,menu_value,menu_lowvol,menu_chip
 python tools/slice_sheet.py skins/whale/source/menu_icons9_source.png --white-bg --cols 4 --rows 2 --each --scale 6.12 --out skins/whale --names=-,-,-,menu_water,menu_dnd30,menu_dnd60,menu_dnd120,menu_offwork
 python tools/slice_sheet.py skins/whale/source/menu_icons9_source.png --white-bg --cols 4 --rows 2 --each --scale 6.12 --out <自建扩展>/icons --names=menu_focus,menu_code,menu_weather
+python tools/slice_sheet.py skins/whale/source/menu_icons10_source.png --white-bg --cols 4 --rows 4 --each --scale 5.04 --out <自建扩展>/icons --names=menu_financials,menu_board,menu_news,menu_pick,menu_tech,menu_watch,menu_bottom,menu_newhigh,menu_bull,menu_cross,menu_macd
+python tools/slice_sheet.py skins/whale/source/menu_icons10_source.png --white-bg --cols 4 --rows 4 --each --scale 5.04 --out <自建扩展>/icons --names=-,-,-,-,-,-,-,-,-,-,-,-,-,menu_focus25,menu_focus50,menu_rest
+python tools/slice_sheet.py skins/whale/source/menu_icons10_source.png --white-bg --cols 4 --rows 4 --each --scale 5.04 --out skins/whale --names=-,-,-,-,-,-,-,-,-,-,-,menu_hide,-,-,-,menu_config
 ```
 
-图标的悬停版：同样的命令，`--scale` 分别换成 5 / 3.71 / 4.26 / 4.11 / 4.64 / 4.43 / 5，名字加 `_hover` 后缀。
+图标的悬停版：同样的命令，`--scale` 分别换成 5 / 3.71 / 4.26 / 4.11 / 4.64 / 4.43 / 5，名字加 `_hover` 后缀。icons10 的悬停版用 4.2（普通 50 像素、悬停 60 像素）。
 后两张（icons5 / icons6）是第二批，重画了前面几张里的同名图标，**要最后切**，才会覆盖掉旧的。
 缩放倍数 = 这张图里泡泡的直径 ÷ 49（第一张 292 像素对应 6 倍）。
