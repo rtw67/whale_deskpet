@@ -41,9 +41,15 @@
         比如天气扩展返回「- 天气：上海，现在 14° 晴」，她聊天时就知道外面什么天。
 
     def chat_actions(pet): ...
-        聊天时她能帮你做的事，返回 [{"tag": "提醒", "desc": "什么时候用、怎么写", "run": 函数}]。
-        她在回复里写 [[提醒: 明天 9点 交周报]]，聊天扩展把这一行拿掉，在主线程里调
-        run("明天 9点 交周报")；run 返回一句话（比如「记下了：明天 09:00 交周报」）会显示在聊天窗口里。
+        聊天时她能用的工具，返回 [{"tag": "提醒", "desc": "什么时候用、怎么写", "run": 函数}]。
+        她在回复里写 [[提醒: 明天 9点 交周报]]，聊天扩展把这一行拿掉，调 run("明天 9点 交周报")，
+        把 run 返回的文字（比如「记下了：明天 09:00 交周报」、查到的数据）发回给她，她再接着回答。
+        可选："bg": True —— 在后台线程跑（联网查询这类慢的；不能碰 Tk），默认在主线程跑；
+              "feed": False —— 结果不发回给她，只显示给用户。
+
+    def chat_help(pet): ...
+        这个扩展的功能说明（几行「- 」开头的字），聊天时放进她的系统提示词，用户问「怎么用」时她照着说。
+        不写的话取模块说明的第一段。右键菜单不用写进来——整棵菜单框架会自己列给她，她也能直接点。
 
 pet 上能用的：
     pet.say(文字, 秒数, fun=True)        说一句话（不能点开）
@@ -67,7 +73,8 @@ import os
 import sys
 import traceback
 
-HOOKS = ("setup", "poll", "on_message", "on_open", "on_event", "menu_items", "chat_context", "chat_actions")
+HOOKS = ("setup", "poll", "on_message", "on_open", "on_event", "menu_items", "chat_context", "chat_actions",
+         "chat_help")
 
 
 def _load_file(path):

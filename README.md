@@ -20,7 +20,7 @@
   - 猜拳：点泡泡出拳，三局两胜
   - 颠球：点球把它颠起来，别让它掉地上
 - **好感度 / 心情 / 体力**：摸摸、喂饭、陪玩都会涨好感，好感越高解锁越多台词。只加分、不惩罚、不需要每天照顾。
-- **聊天**（默认关）：右键「聊天」和她说话。可以接本机的 Claude Code，也可以在配置里直接填接口地址和 key（Anthropic 格式或 OpenAI 兼容格式，DeepSeek 之类都行）。只聊天，不会动你的文件。人设跟着皮肤走（鲸鱼娘的在 [`skins/whale/persona.md`](skins/whale/persona.md)），说话时还会参考她当前的好感、心情、体力和时间。她会记住聊过的事（你的称呼、在忙什么、喜欢什么，存在 `data/chat_memory.md`，可以随时改、删），回话时还会配上表情动作。配置写法见 [`deskpet/extensions/chat.py`](deskpet/extensions/chat.py) 开头。
+- **聊天**（默认关）：右键「聊天」和她说话。可以接本机的 Claude Code，也可以在配置里直接填接口地址和 key（Anthropic 格式或 OpenAI 兼容格式，DeepSeek 之类都行）。聊天也是所有功能的入口：右键菜单里的功能她都能直接点（「打开盘面」「开半小时免打扰」），扩展登记的工具她会自己调、看了结果再回答（比如查行情、记待办），多步也行；问「这个怎么用」她照各功能的说明答。不会动你的文件。人设跟着皮肤走（鲸鱼娘的在 [`skins/whale/persona.md`](skins/whale/persona.md)），说话时还会参考她当前的好感、心情、体力和时间。她会记住聊过的事（你的称呼、在忙什么、喜欢什么，存在 `data/chat_memory.md`，可以随时改、删），回话时还会配上表情动作。配置写法见 [`deskpet/extensions/chat.py`](deskpet/extensions/chat.py) 开头。
 - **右键泡泡菜单**：多层、自动分页、像素风图标。
 - **云朵气泡**：蓝色云朵形状、白字，大小随文字自动收放，小尾巴指向她。
 - **休息时间**：下班和周末她会睡觉（时间可配）。
@@ -84,7 +84,8 @@ $w = New-Object IO.StreamWriter($c.GetStream()); $w.WriteLine('{"title":"备份�
 - `on_open(pet, msg)` 点开提醒时用你自己的窗口打开
 - `menu_items(pet)` 往右键菜单加泡泡（可以带子菜单、用皮肤里的图标）
 - `chat_context(pet)` 聊天时告诉她一些情况（比如外面的天气、你今天的待办）
-- `chat_actions(pet)` 聊天时她能帮你做的事：她在回复里写 `[[名字: 内容]]`，你的函数去做（比如记一条待办）
+- `chat_actions(pet)` 聊天时她能用的工具：她在回复里写 `[[名字: 内容]]`，你的函数去做（比如记一条待办、查个数），返回的文字发回给她，她看了再接着回答；慢的标 `"bg": True` 放后台线程
+- `chat_help(pet)` 这个扩展的功能说明，用户问「怎么用」时她照着答（不写就取模块说明第一段；右键菜单框架会自己列给她）
 - 冒不要紧的话之前先看 `pet.quiet()`：免打扰中就先别说
 - `setup(pet)` 里注册自己的好感事件、加台词
 - 现成的工具：`pet.post` 冒能点开的气泡、`pet.run_bg` 后台联网、`card.single_panel` 开小面板、`deskpet.net` 走代理的 HTTPS
@@ -200,7 +201,8 @@ CLI: `python pet.py --say "hello"`, `python pet.py --play`. Connecting without s
 Drop a `.py` into `deskpet/extensions/`, or load a directory with `--ext-dir DIR` / `extension_dirs`
 in `config.json`. Hooks (all optional): `setup`, `poll` (every 3 s; use `pet.set_sign` / `pet.clear_sign`),
 `on_message`, `on_open`, `on_event`, `menu_items`, `chat_context` (tell her things while chatting),
-`chat_actions` (things she can do from chat via `[[tag: text]]`). Check `pet.quiet()` before small talk.
+`chat_actions` (tools she can call from chat via `[[tag: text]]`; the result goes back to her, so she can chain steps),
+`chat_help` (a short feature guide she uses when asked how things work). From chat she can also click any right-click menu item. Check `pet.quiet()` before small talk.
 Helpers: `pet.post` (clickable bubbles), `pet.run_bg` (background work), `card.single_panel`, `deskpet.net`
 (HTTPS through a proxy). See [`deskpet/extensions/__init__.py`](deskpet/extensions/__init__.py); the built-in
 [`chat.py`](deskpet/extensions/chat.py) is a full example. Games live in `deskpet/play/` — see

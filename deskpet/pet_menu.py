@@ -16,6 +16,11 @@ def open_menu(pet):
         pet.menu.close("再右键一次")
         return
     pet.log("右键：打开菜单")
+    open_at_pet(pet, top_items(pet))
+
+
+def top_items(pet):
+    """第一层的泡泡（框架自己的 + 各扩展的），排好序。右键菜单和聊天里的「菜单」工具都用它。"""
     items = [
         {"label": "消息", "tip": "提醒记录", "cb": lambda: recent_entries(pet), "sub": True},
         {"label": "互动", "cb": lambda: interact_entries(pet), "sub": True},
@@ -33,7 +38,56 @@ def open_menu(pet):
         {"label": "重启", "icon": "refresh", "tip": "重新启动", "cb": pet.restart, "priority": -95},
         {"label": "退出", "cb": pet.quit, "priority": -100},
     ]
-    open_at_pet(pet, order(pet.cfg, items))
+    return order(pet.cfg, items)
+
+
+# ---------------------------------------------------------------------- 给聊天用：整棵菜单树、按路径点
+NO_CHAT = ("退出", "重启")               # 聊天里不让她点的（让用户自己来）
+SKIP_TREE = ("消息",)                    # 列树时不展开的（里面是一条条历史提醒，没必要）
+
+
+def menu_tree(pet, depth=3, per_level=10):
+    """整棵菜单（子菜单只调 cb 取列表，不弹界面）-> ["股票/盘面（大盘板块）", ...]，给聊天的系统提示词。"""
+    out = []
+
+    def walk(items, prefix, d):
+        for it in items[:per_level]:
+            label, cb = it.get("label"), it.get("cb")
+            if not label or not cb or label in NO_CHAT:
+                continue
+            path = prefix + label
+            tip = it.get("tip")
+            out.append(path + ("（%s）" % tip if tip and tip != label else "") + ("/…" if it.get("sub") else ""))
+            if it.get("sub") and d > 1 and label not in SKIP_TREE:
+                try:
+                    walk(list(cb() or []), path + "/", d - 1)
+                except Exception:                                  # noqa: BLE001 - 某个子菜单出错不影响别的
+                    continue
+    walk(top_items(pet), "", depth)
+    return out
+
+
+def run_path(pet, path):
+    """按「股票/盘面」这样的路径（名字或悬停说明都认）找到菜单项点它。-> 说明文字；找不到 raise ValueError。"""
+    parts = [p.strip() for p in str(path).replace("／", "/").replace(">", "/").split("/") if p.strip()]
+    items, trail = top_items(pet), []
+    for i, want in enumerate(parts):
+        hit = next((it for it in items if it.get("cb") and want in (it.get("label"), it.get("tip"))), None)
+        if hit is None:
+            names = "、".join(it["label"] for it in items if it.get("label") and it.get("cb"))
+            raise ValueError("「%s」下面没有「%s」，有：%s" % ("/".join(trail) or "第一层", want, names))
+        if hit["label"] in NO_CHAT:
+            raise ValueError("「%s」要用户自己在右键菜单里点" % hit["label"])
+        trail.append(hit["label"])
+        if hit.get("sub"):
+            items = list(hit["cb"]() or [])
+            if i == len(parts) - 1:
+                return "「%s」是个子菜单，里面有：%s" % (
+                    "/".join(trail), "、".join(it["label"] for it in items if it.get("label")))
+            continue
+        pet.root.after(10, hit["cb"])
+        return "点了「%s」" % "/".join(trail)
+    raise ValueError("路径是空的")
 
 
 def open_at_pet(pet, items):

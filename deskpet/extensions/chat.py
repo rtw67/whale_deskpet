@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""聊天：右键「聊天」弹一个小窗口和她聊天。默认关着，config.json 里打开。只聊天，她不会读写文件、跑命令。
+"""聊天：右键「聊天」弹一个小窗口和她聊天。默认关着，config.json 里打开。她不会读写文件、跑命令。
+
+聊天也是各个功能的入口（agent）：她能用工具——右键菜单里的任何功能（「菜单」工具按路径点，比如「股票/盘面」），
+加上各扩展登记的（chat_actions：查行情、加待办……）。她在回复里写 [[工具: 参数]]，程序去做，把结果发回给她，
+她再接着回答，最多 agent_steps 轮。系统提示词里带着整棵菜单和各功能的说明（chat_help），用户问怎么用她也答得上。
 
 两种接法（backend）：
 
@@ -51,6 +55,8 @@
     session_minutes  30         多久没说话就开新话题（点「新话题」也行）
     memory           true       记不记长期记忆（整理一次要多调一次模型）
     emotes           true       回复时做表情动作
+    agent            true       用工具（菜单、扩展的 chat_actions）并把结果回给她；false = 老做法，只做不回
+    agent_steps      4          一问里最多几轮工具
 """
 
 import json
@@ -69,7 +75,7 @@ from datetime import datetime
 
 import tkinter as tk
 
-from deskpet import sprite
+from deskpet import pet_menu, sprite
 from deskpet.card import link, panel, place_near
 from deskpet.util import ROOT, data_path, load_json, save_json
 from deskpet.theme import BG, BTN2_BG, BTN_BG, BTN_FG, DETAIL_FG, FONT, MSG_FG, TRACK
@@ -100,10 +106,22 @@ EMOTE_NOTE = ("## 表情\n"
               + " ".join("[%s]" % k for k in EMOTES) +
               "。只写一个。标签会被程序拿掉、换成你在桌面上的动作，用户看不到它。")
 ACTION_RE = re.compile(r"\[\[\s*([^\]:：\s]+?)\s*[:：]\s*(.+?)\s*\]\]")
+INVOKE_RE = re.compile(r'invoke\s+name="([^"]+)"[^>]*>(.*?)(?=<[^>]*invoke|$)', re.S)
 EMOTE_RE = re.compile(r"\s*[\[【［]\s*([^\]】］\s]{1,4})\s*[\]】］]\s*$")
 
 ME_FG = "#8ec5ff"
 MAX_HISTORY = 40
+MAX_TOOLS = 3              # 一轮最多执行几个工具
+MAX_RESULT = 1500          # 一个工具结果最多回给她多少字
+# 框架自己的功能说明（扩展的在它们的 chat_help 里）
+FRAMEWORK_HELP = (
+    "- 桌宠本体：左键拖动；单击处理当前提醒（没事时摸摸她）；长按看状态卡片；右键是泡泡菜单。\n"
+    "- 提醒：别的程序发来的提醒会冒气泡，点开看详情；右键「消息」看最近的。\n"
+    "- 免打扰：右键「免打扰」选半小时 / 1 小时 / 2 小时 / 至下班，期间提醒先攒着，结束后一起说；全屏时也会自动安静。\n"
+    "- 互动：「互动/游戏」玩小游戏，「互动/投喂」喂饭，「互动/状态」看好感、心情、体力。\n"
+    "- 设置：「设置/自启」开机自启，「设置/配置」打开 config.json（改完一般热加载），「设置/数据」打开数据目录；"
+    "皮肤、上下班时间、各扩展的开关都在 config.json。\n"
+    "- 聊天：就是现在这个窗口，话题结束后她会把值得记的事记进长期记忆（窗口上「记忆」能看能改）。")
 MAX_LOG = 200              # 窗口里留多少条（存盘的也是这么多）
 MAX_PENDING = 5            # 最多攒几段没整理进记忆的话题
 MEMORY_MAX = 2000          # 记忆文件最多多少字
@@ -112,7 +130,9 @@ MEMORY_FILE = "chat_memory.md"
 
 # conv：当前话题。claude 时是会话 id，api 时是发过的消息列表；None = 新话题
 # topic：当前话题里说过的话 [[谁, 话], ...]，话题结束时交给记忆整理
-_s = {"conv": None, "last": 0.0, "busy": False, "win": None, "log": [], "topic": [], "unread": False}
+# step / sys：这一问里已经跑了几轮工具、这一问用的系统提示词（几轮都用同一份）
+_s = {"conv": None, "last": 0.0, "busy": False, "win": None, "log": [], "topic": [], "unread": False,
+      "step": 0, "sys": ""}
 _q = queue.Queue()
 _pending = []              # 结束了、还没整理进记忆的话题 [{"date", "lines"}]
 _plock = threading.Lock()  # 管 _pending（主线程和后台线程都会动）
@@ -244,14 +264,59 @@ def _system(c, persona, state):
 
 
 def _actions(pet):
-    """扩展登记的「她能做的事」（chat_actions 钩子）：[{"tag", "desc", "run"}]。"""
-    out = []
+    """她能用的工具：框架自带的「菜单」+ 扩展登记的（chat_actions 钩子）。
+    [{"tag", "desc", "run", "bg"（后台线程跑）, "feed"（结果回灌给她，默认是）}]"""
+    out = [{"tag": "菜单", "run": lambda path: pet_menu.run_path(pet, path),
+            "desc": "点右键菜单里的功能，路径照下面「右键菜单」的清单写，比如 [[菜单: 互动/游戏]]。"
+                    "子菜单会返回里面有什么"}]
     for acts in pet.ext.call("chat_actions", pet):
         out += [a for a in acts or [] if a.get("tag") and a.get("run")]
     return out
 
 
+def _help(pet):
+    """各功能的说明：扩展的 chat_help 钩子；没写的取模块说明第一段。"""
+    parts = [FRAMEWORK_HELP]
+    for m in pet.ext.mods:
+        if getattr(m, "NAME", None) == NAME:
+            continue
+        text = None
+        fn = getattr(m, "chat_help", None)
+        if callable(fn):
+            try:
+                text = fn(pet)
+            except Exception:                                      # noqa: BLE001
+                text = None
+        elif m.__doc__:
+            text = "- " + re.sub(r"\s+", " ", m.__doc__.strip().split("\n\n")[0])[:200]
+        if text:
+            parts.append(str(text).strip())
+    return "\n".join(parts)
+
+
+def _tools_note(pet, acts):
+    """工具说明 + 整棵菜单 + 功能说明，拼进系统提示词。在主线程里调。"""
+    if not _cfg(pet).get("agent", True):
+        return _actions_note(acts)
+    try:
+        tree = pet_menu.menu_tree(pet)
+    except Exception as e:                                         # noqa: BLE001
+        tree = ["（菜单读不出来：%s）" % e]
+    return ("\n\n## 你能用的工具\n"
+            "需要的时候，在回复里单独起一行写 [[工具名: 参数]]（一次最多 %d 个）。只用这种写法，不要用别的函数调用格式。"
+            "程序去做，然后把结果发给你（以「【工具结果】」开头，那不是用户说的话），你再接着回答。"
+            "调用工具的那条回复里只写工具行，最多加一句「我查一下」，不要先说结果（还没做呢）；等结果回来再告诉用户。"
+            "工具行和结果原文用户看不到，你要用自己的话把结论告诉他。不需要工具就直接回答。"
+            "查到什么说什么，查不到就说查不到，不要编。"
+            "开窗口、查数据、免打扰、专注这类随时能撤回的直接做；花钱花时间的（跑分析、选股）、删东西的，先问用户。\n"
+            % MAX_TOOLS +
+            "\n".join("- [[%s: ...]]：%s" % (a["tag"], a.get("desc", "")) for a in acts) +
+            "\n\n## 右键菜单（都能用「菜单」工具点）\n" + "\n".join("- " + t for t in tree) +
+            "\n\n## 桌宠的功能（用户问怎么用时照这个说）\n" + _help(pet))
+
+
 def _actions_note(acts):
+    """agent 关掉时的老写法：只告诉她能做什么，结果不回给她。"""
     if not acts:
         return ""
     return ("\n\n## 你能帮用户做的事\n"
@@ -260,25 +325,54 @@ def _actions_note(acts):
             "\n".join("- [[%s: ...]]：%s" % (a["tag"], a.get("desc", "")) for a in acts))
 
 
-def _do_actions(pet, reply):
-    """找出回复里的 [[名字: 内容]]，拿掉，交给对应的扩展去做。返回 (正文, [结果说明])。"""
+def _split_actions(pet, reply):
+    """拿掉回复里的 [[工具: 参数]] -> (正文, [(工具 dict 或 None, 名字, 参数)])。不认识的工具也拿掉，告诉她没有。
+    有的模型（DeepSeek）会不照约定、写自己的函数调用标记（<｜DSML｜invoke name="行情">…），也认出来。"""
     acts = {a["tag"]: a for a in _actions(pet)}
-    notes = []
+    calls = []
 
-    def run(m):
-        a = acts.get(m.group(1))
-        if not a:
-            return m.group(0)                  # 不认识的：原样留着
-        try:
-            r = a["run"](m.group(2).strip())
-        except Exception as e:                                     # noqa: BLE001
-            r = "没做成：%s" % e
-        if r:
-            notes.append(str(r))
+    def take(m):
+        calls.append((acts.get(m.group(1)), m.group(1), m.group(2).strip()))
         return ""
 
-    reply = ACTION_RE.sub(run, reply)
-    return re.sub(r"\n{3,}", "\n\n", reply).strip(), notes
+    reply = ACTION_RE.sub(take, reply)
+    if "invoke" in reply and "DSML" in reply:
+        for name, body in INVOKE_RE.findall(reply):
+            arg = re.sub(r"<[^>]*>", " ", body)
+            calls.append((acts.get(name), name, re.sub(r"\s+", " ", arg).strip()))
+        reply = "\n".join(ln for ln in reply.splitlines() if "DSML" not in ln)
+    return re.sub(r"\n{3,}", "\n\n", reply).strip(), calls
+
+
+def _run_tool(a, arg):
+    try:
+        r = a["run"](arg)
+    except Exception as e:                                         # noqa: BLE001
+        r = "出错了：%s" % e
+    return str(r) if r else "做了（没有返回内容）"
+
+
+def _do_tools(pet, calls, finish):
+    """执行这一轮的工具（主线程的直接跑，bg 的放后台），全部完成后 finish([(名字, 参数, 结果, 回灌?)])。"""
+    calls = calls[:MAX_TOOLS]
+    results = [None] * len(calls)
+    left = [len(calls)]
+
+    def done(i, name, arg, text, feed):
+        results[i] = (name, arg, text[:MAX_RESULT], feed)
+        left[0] -= 1
+        if left[0] == 0:
+            finish(results)
+
+    for i, (a, name, arg) in enumerate(calls):
+        if a is None:
+            done(i, name, arg, "没有这个工具", True)
+        elif a.get("bg"):
+            pet.run_bg(lambda a=a, arg=arg: _run_tool(a, arg),
+                       lambda r, exc, i=i, a=a, name=name, arg=arg:
+                       done(i, name, arg, r if exc is None else "出错了：%s" % exc, a.get("feed", True)))
+        else:
+            done(i, name, arg, _run_tool(a, arg), a.get("feed", True))
 
 
 def _emote(reply):
@@ -484,11 +578,41 @@ def send(pet, text):
     _s["topic"].append(["me", text])
     pet.log("聊天：发了一句（%d 字）" % len(text))
     pet.set_sign("chat", expr="look", text=None, on_click=lambda: open_window(pet), priority=-1)
-    threading.Thread(target=_work, args=(c, pet.cfg.get("name", "鲸鱼娘"), text, _s["conv"],
-                                         _persona(pet) + _actions_note(_actions(pet)), _state_note(pet)),
-                     daemon=True).start()
+    _s["step"] = 0
+    _s["sys"] = _persona(pet) + _tools_note(pet, _actions(pet))    # 这一问里几轮工具都用同一份
+    _ask(pet, text)
     _save()
     _render()
+
+
+def _ask(pet, text):
+    """后台问一句（用户的话，或者「【工具结果】…」）。"""
+    threading.Thread(target=_work, args=(_cfg(pet), pet.cfg.get("name", "鲸鱼娘"), text, _s["conv"],
+                                         _s["sys"], _state_note(pet)), daemon=True).start()
+
+
+def _follow_up(pet, results):
+    """工具都跑完了：要回灌的结果发回给她，接着下一轮；都不用回灌就收尾。"""
+    feed = [r for r in results if r[3]]
+    if not feed:
+        _finish(pet)
+        return
+    _s["step"] += 1
+    last = _s["step"] >= int(_cfg(pet).get("agent_steps", 4))
+    text = ("【工具结果】\n" + "\n".join("- %s %s：%s" % (n, a, t) for n, a, t, _ in feed) +
+            ("\n工具次数用完了，不要再调用工具，根据上面的结果直接回答用户。" if last else
+             "\n根据结果继续：还要查就再调用工具，够了就直接回答用户。"))
+    _ask(pet, text)
+    _render()
+
+
+def _finish(pet):
+    _s["busy"] = False
+    _s["last"] = time.time()
+    pet.clear_sign("chat")
+    _save()
+    if _alive():
+        _render()
 
 
 def _drain(pet):
@@ -501,35 +625,54 @@ def _drain(pet):
                 _save()
                 continue
             err = d.get("err")
-            _s["busy"] = False
-            _s["last"] = time.time()
-            pet.clear_sign("chat")
             if err:
                 pet.log("聊天出错：%s" % err)
                 _s["log"].append(("err", err))
-            else:
-                _s["conv"] = d["conv"]
-                reply, notes = _do_actions(pet, d["reply"])
-                reply, tag = _emote(reply)
+                _done_reply(pet, None, err=True)
+                continue
+            _s["conv"] = d["conv"]
+            reply, calls = _split_actions(pet, d["reply"])
+            reply, tag = _emote(reply)
+            if reply:
                 _s["log"].append(("her", reply))
-                _s["topic"].append(["her", reply])
-                for n in notes:
-                    _s["log"].append(("note", n))
-                pet.stats.event("chat")
-                if tag is None:
-                    pet.cheer(1.5)
-                elif EMOTES[tag] and _alive():
-                    pet.behavior.show(*EMOTES[tag])
-            _save()
-            if _alive():
-                _render()
-            else:
-                # 窗口关了：冒个气泡，点开接着看
-                _s["unread"] = True
-                pet.post("回你啦，点我看～" if not err else "刚才没回上来…点我看看", "chat")
+            for _, name, arg in calls[:MAX_TOOLS]:
+                _s["log"].append(("tool", "%s %s" % (name, arg)))
+            c = _cfg(pet)
+            if calls and c.get("agent", True) and _s["step"] < int(c.get("agent_steps", 4)):
+                # 工具跑完把结果回给她，接着下一轮（busy 一直挂着）
+                _do_tools(pet, calls, lambda res: (_notes(res, False), _follow_up(pet, res)))
+                _save()
+                if _alive():
+                    _render()
+                continue
+            if calls:                          # agent 关着 / 轮数用完：照做，结果只给用户看
+                _do_tools(pet, calls, lambda res: (_notes(res, True), _render() if _alive() else None))
+            _done_reply(pet, reply, tag)
     except queue.Empty:
         pass
     pet.root.after(200, lambda: _drain(pet))
+
+
+def _notes(results, every):
+    """工具结果里给用户看的：不回灌给她的那些（every = 全部）。"""
+    for _, _, text, feed in results:
+        if every or not feed:
+            _s["log"].append(("note", text))
+
+
+def _done_reply(pet, reply, tag=None, err=False):
+    """这一问答完了：记进话题、做表情、收起「…」；窗口关着就冒气泡。"""
+    if reply:
+        _s["topic"].append(["her", reply])
+        pet.stats.event("chat")
+        if tag is None:
+            pet.cheer(1.5)
+        elif EMOTES[tag] and _alive():
+            pet.behavior.show(*EMOTES[tag])
+    _finish(pet)
+    if not _alive():
+        _s["unread"] = True                    # 窗口关了：冒个气泡，点开接着看
+        pet.post("回你啦，点我看～" if not err else "刚才没回上来…点我看看", "chat")
 
 
 # ---------------------------------------------------------------------- 窗口
@@ -575,6 +718,7 @@ def open_window(pet):
     txt.tag_configure("who", foreground=DETAIL_FG, font=(FONT, 8), spacing1=8)
     txt.tag_configure("err", foreground="#f28b82", spacing1=8)
     txt.tag_configure("wait", foreground=DETAIL_FG, spacing1=8)
+    txt.tag_configure("tool", foreground=DETAIL_FG, font=(FONT, 8), spacing1=4)
 
     row = tk.Frame(card, bg=BG)
     row.pack(fill="x", padx=10, pady=(6, 10))
@@ -617,13 +761,15 @@ def _render():
             txt.insert("end", t + "\n", "me")
         elif who == "note":
             txt.insert("end", "（%s）\n" % t, "wait")
+        elif who == "tool":
+            txt.insert("end", "🔧 %s\n" % t, "tool")
         elif who == "her":
             txt.insert("end", "她\n", "who")
             txt.insert("end", t + "\n", "her")
         else:
             txt.insert("end", "（%s）\n" % t, "err")
     if _s["busy"]:
-        txt.insert("end", "她在想……\n", "wait")
+        txt.insert("end", "她在查……\n" if _s["log"] and _s["log"][-1][0] == "tool" else "她在想……\n", "wait")
     txt.configure(state="disabled")
     txt.see("end")
     w["btn"].configure(state="disabled" if _s["busy"] else "normal",
