@@ -19,3 +19,13 @@ BUBBLE_TEXT = "#ffffff"
 BUBBLE_HINT = "#dcecff"
 
 KEY = "#ff00ff"            # 抠透明用的颜色：窗口里这个颜色的地方是透明的
+
+
+def apply_skin(colors):
+    """皮肤 skin.json 的 colors：{"BUBBLE": "#..", "BUBBLE_HOVER": "#..", ...}。
+    把 deskpet 各模块里同名的颜色常量都换掉（各模块是 from theme import 进去的，只改这里不够）。启动时、建窗口之前调。"""
+    import sys
+    for name, value in (colors or {}).items():
+        for mod in list(sys.modules.values()):
+            if getattr(mod, "__name__", "").startswith("deskpet") and isinstance(getattr(mod, name, None), str):
+                setattr(mod, name, value)

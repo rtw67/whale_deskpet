@@ -31,12 +31,20 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 ## skin.json
 
 ```json
-{"name": "恋恋", "icon_fill": "#3FB8A8", "icon_line": "#165048"}
+{"name": "恋恋", "icon_fill": "#3FB8A8", "icon_line": "#165048", "menu_radius": 135,
+ "colors": {"BUBBLE": "#23857A", "BUBBLE_EDGE": "#d2f4ee", "BUBBLE_HINT": "#d6f5ef",
+            "BUBBLE_HOVER": "#35A595", "SHINE": "#c4f0e8"}}
 ```
 
 - `name`：她叫什么（`config.json` 里没写 `name` 时用它，设置 →「皮肤」列表里也显示它）
-- `icon_fill` / `icon_line`：右键菜单的泡泡换成这个配色（填充 / 描边）。皮肤自己不用带图标：
+- `icon_fill` / `icon_line`：右键菜单的图标泡泡换成这个配色（填充 / 描边）。皮肤自己不用带图标：
   缺的图标用默认皮肤（鲸鱼娘）的，扩展加的图标也一起换色；换好的图缓存在 `data/icon_tint/`
+- `menu_radius`：右键泡泡围成的弧离她多远（默认 160，是按鲸鱼娘调的）
+- `colors`：按名字换界面颜色（`deskpet/theme.py` 和 `deskpet/menu.py` 里的常量）：
+  `BUBBLE` 说话气泡和文字泡泡的底色（上面是白字，别太浅）、`BUBBLE_EDGE` 描边、`BUBBLE_HINT` 气泡上的 ×、
+  `BUBBLE_HOVER` 泡泡悬停、`SHINE` 泡泡高光
+
+`persona.md` 是聊天的人设（`{name}` 会换成名字），`config.json` 的 `chat.persona` / `persona_file` 优先。
 
 ## 文件 / Files
 

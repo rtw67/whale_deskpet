@@ -271,11 +271,12 @@ def panel_alive(key):
 
 
 # ---------------------------------------------------------------------- 云朵气泡
-def cloud(canvas, x0, y0, x1, y1, tail=None, fill=BUBBLE, outline=BUBBLE_EDGE, width=2):
+def cloud(canvas, x0, y0, x1, y1, tail=None, fill=None, outline=None, width=2):
     """在画布上画一朵云：用一圈鼓包当遮罩，拼出一整朵（描边在下面一层，先画大的深色再画小的）。
 
-    tail: 尾巴尖的位置 (x, y)；None 就不画尾巴。
+    tail: 尾巴尖的位置 (x, y)；None 就不画尾巴。fill / outline 默认用主题色（调用时才取，皮肤能改）。
     """
+    fill, outline = fill or BUBBLE, outline or BUBBLE_EDGE
     w, h = x1 - x0, y1 - y0
     r = max(min(h / 2.0, 26), 14)                 # 鼓包别太大，不然云朵变成几个大圆
     bumps = []

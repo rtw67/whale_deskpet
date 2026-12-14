@@ -22,7 +22,7 @@ from datetime import datetime
 
 import tkinter as tk
 
-from deskpet import autostart, config, lines, pet_menu, sprite
+from deskpet import autostart, config, lines, pet_menu, sprite, theme
 from deskpet.behavior import Behavior
 from deskpet.bubble import SpeechBubble
 from deskpet.card import show_detail
@@ -106,9 +106,10 @@ class Pet:
         skin_cfg = load_json(os.path.join(sprite.SKIN_DIR, "skin.json"), {})
         icons = (TintedIcons(skin_cfg["icon_fill"], skin_cfg["icon_line"], data_path("icon_tint"))
                  if skin_cfg.get("icon_fill") and skin_cfg.get("icon_line") else {})
-        if isinstance(icons, TintedIcons):             # 没图标的文字泡泡也用皮肤的颜色
+        theme.apply_skin(skin_cfg.get("colors"))        # 气泡、文字泡泡、悬停色等（见 skins/koishi/README.md）
+        if skin_cfg.get("menu_radius"):                # 右键泡泡围成的弧离她多远
             from deskpet import menu as menu_mod
-            menu_mod.BUBBLE = skin_cfg["icon_fill"]
+            menu_mod.R = int(skin_cfg["menu_radius"])
         load_icons(os.path.join(ROOT, config.DEFAULTS["skin"]), into=icons)
         self.menu = BubbleMenu(root, KEY, owner=root, log=log, icons=load_icons(sprite.SKIN_DIR, into=icons))
         self.bubble = SpeechBubble(self)
