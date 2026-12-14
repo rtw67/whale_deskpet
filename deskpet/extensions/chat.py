@@ -57,6 +57,14 @@
     emotes           true       回复时做表情动作
     agent            true       用工具（菜单、扩展的 chat_actions）并把结果回给她；false = 老做法，只做不回
     agent_steps      4          一问里最多几轮工具
+    env              {}         调模型时额外的环境变量（claude 命令和 api 都认），比如换代理不改系统环境变量：
+                                {"ANTHROPIC_BASE_URL": "...", "ANTHROPIC_API_KEY": "...", "ANTHROPIC_CUSTOM_HEADERS": "Token: ..."}
+    profiles         []         多套模型配置，按顺序用：前一套出错（连不上、超时、报错）自动换下一套。每套是一个字典，
+                                写法和 chat 段一样（backend / model / api / env / timeout …），没写的沿用 chat 段的，
+                                name 是日志里显示的名字。比如：
+                                [{"name": "主力", "model": "sonnet"},
+                                 {"name": "备用", "backend": "api", "api": {"format": "openai",
+                                  "base_url": "https://api.deepseek.com", "key_env": "DEEPSEEK_KEY", "model": "deepseek-chat"}}]
 """
 
 import json
@@ -398,11 +406,43 @@ def _command(c):
     return [exe]
 
 
+def _profiles(c):
+    """可用的模型配置，按顺序：chat.profiles 里的每一套（没写的键沿用 chat 段的），没写 profiles 就是 chat 段自己。"""
+    base = {k: v for k, v in c.items() if k != "profiles"}
+    return [dict(base, **p) for p in c.get("profiles") or [] if isinstance(p, dict)] or [base]
+
+
+def _env(p):
+    """这套配置用的环境变量：系统的，再盖上 p["env"]（比如换代理地址、key、请求头，不用改系统环境变量）。"""
+    env = dict(os.environ)
+    env.update({k: str(v) for k, v in (p.get("env") or {}).items() if v is not None})
+    return env
+
+
 def _call(c, system, text, conv):
-    """问一句，返回 (回复, 新的 conv)。出错 raise。"""
-    if c.get("backend") == "api":
-        return _ask_api(c, system, text, conv or [])
-    return _ask_claude(c, system, text, conv)
+    """问一句，返回 (回复, 新的 conv)。按 profiles 的顺序试，上次成功的那套先试；一套出错换下一套
+    （换了套就开新会话：claude 的会话 id、api 的对话记录不通用）。全都出错 raise 最后一个错。"""
+    profs = _profiles(c)
+    start = _s.get("profile", 0) % len(profs)
+    err = None
+    for k in range(len(profs)):
+        i = (start + k) % len(profs)
+        p = profs[i]
+        same = i == _s.get("profile", 0) and k == 0
+        try:
+            if p.get("backend") == "api":
+                reply, new = _ask_api(p, system, text, conv if same and isinstance(conv, list) else [])
+            else:
+                reply, new = _ask_claude(p, system, text, conv if same and isinstance(conv, str) else None)
+        except (RuntimeError, OSError) as e:          # OSError：claude 命令路径不对之类
+            err = e
+            continue
+        if i != _s.get("profile", 0):
+            _q.put({"kind": "memory", "text": "聊天：换用模型配置「%s」（前面的出错：%s）" % (
+                p.get("name") or "第 %d 套" % (i + 1), str(err)[:80])})
+            _s["profile"] = i
+        return reply, new
+    raise err
 
 
 def _work(c, name, text, conv, persona, state):
@@ -466,7 +506,7 @@ def _ask_claude(c, system, text, sid):
     try:
         r = subprocess.run(args, input=text.encode("utf-8"), cwd=cwd, capture_output=True,
                            timeout=float(c.get("timeout", 120)),
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=_env(c))
     except subprocess.TimeoutExpired:
         raise RuntimeError("等太久了，没回音")
     out = r.stdout.decode("utf-8", "replace")
@@ -484,7 +524,7 @@ def _ask_api(c, system, text, history):
     """直接调 HTTP 接口问一句，返回 (回复, 带上这一问一答的消息列表)。出错直接 raise。"""
     api = c.get("api") or {}
     fmt = api.get("format") or "anthropic"
-    env = os.environ.get
+    env = _env(c).get
     base = api.get("base_url") or (env("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
                                    if fmt == "anthropic" else None)
     if not base:
