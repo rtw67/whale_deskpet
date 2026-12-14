@@ -130,9 +130,9 @@ MEMORY_FILE = "chat_memory.md"
 
 # conv：当前话题。claude 时是会话 id，api 时是发过的消息列表；None = 新话题
 # topic：当前话题里说过的话 [[谁, 话], ...]，话题结束时交给记忆整理
-# step / sys：这一问里已经跑了几轮工具、这一问用的系统提示词（几轮都用同一份）
+# step / sys / state：这一问里已经跑了几轮工具、这一问用的系统提示词和状态（几轮都用同一份）
 _s = {"conv": None, "last": 0.0, "busy": False, "win": None, "log": [], "topic": [], "unread": False,
-      "step": 0, "sys": ""}
+      "step": 0, "sys": "", "state": ""}
 _q = queue.Queue()
 _pending = []              # 结束了、还没整理进记忆的话题 [{"date", "lines"}]
 _plock = threading.Lock()  # 管 _pending（主线程和后台线程都会动）
@@ -579,7 +579,9 @@ def send(pet, text):
     pet.log("聊天：发了一句（%d 字）" % len(text))
     pet.set_sign("chat", expr="look", text=None, on_click=lambda: open_window(pet), priority=-1)
     _s["step"] = 0
-    _s["sys"] = _persona(pet) + _tools_note(pet, _actions(pet))    # 这一问里几轮工具都用同一份
+    # 这一问里几轮工具都用同一份系统提示词：前缀不变，模型那边的提示词缓存才命中
+    _s["sys"] = _persona(pet) + _tools_note(pet, _actions(pet))
+    _s["state"] = _state_note(pet)
     _ask(pet, text)
     _save()
     _render()
@@ -588,7 +590,7 @@ def send(pet, text):
 def _ask(pet, text):
     """后台问一句（用户的话，或者「【工具结果】…」）。"""
     threading.Thread(target=_work, args=(_cfg(pet), pet.cfg.get("name", "鲸鱼娘"), text, _s["conv"],
-                                         _s["sys"], _state_note(pet)), daemon=True).start()
+                                         _s["sys"], _s["state"]), daemon=True).start()
 
 
 def _follow_up(pet, results):
