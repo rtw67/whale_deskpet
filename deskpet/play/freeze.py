@@ -28,7 +28,7 @@ WATCH = (1.4, 2.6)         # 回头盯着多久
 FAKE = 0.25                # 数到一半假装回头的概率
 LOUD = 1100                # 她背过身时，鼠标快过这个速度（像素/秒）= 动静太大，被她听到马上回头
 HEARD = ["嗯？什么声音！", "谁在那！", "我听到了哦——"]
-RUN_SPEED = 14             # 开局跑开时每 MOVE_MS 几像素
+RUN_SPEED = 9              # 开局跑开时每 MOVE_MS 几像素（太快了腿跟不上，看着像滑行）
 COUNTING = ["一、二、三……", "一——二——三——", "一二三……", "一、二……"]
 
 
@@ -69,7 +69,7 @@ class Play:
     def step(self, now, t):
         p = self.pet
         if self.phase == "run":
-            return ("walk", self.tx < self.x, 2)
+            return ("walk", self.tx < self.x, 1)          # 跑起来换帧快一点，腿才跟得上
         if self.phase in ("count", "fake", "watch") and now >= self.end_at:
             p.say("时间到～你没摸到我！", 3, fun=True)
             self._end("lose")

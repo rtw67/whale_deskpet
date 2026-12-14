@@ -59,7 +59,8 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 | 原图 `source/` | 切出来的 |
 |---|---|
 | `sheet_source.png` | 基础表情：idle blink talk alarm qr happy sleep eat oops |
-| `move_source.png` | 移动：walk stroll hop roll dizzy（原图是左右镜像过的：走路要朝右） |
+| `walk_source.png` | 走路 / 踱步各 4 帧（原图朝左，镜像过）。第一版这些帧其实是同一个姿势平移，重新画成了真正迈步的 |
+| `move_source.png` | 移动：hop（跳）roll（抱成球）dizzy（晕）；走路、踱步已改从 walk_source 切 |
 | `actions_source.png` | 小动作：stretch yawn look wave fish sit dance dust |
 | `peek_source.png` | 捉迷藏探头：peek_side（左边探头）、peek_top（顶上倒挂），各带一张 _oops |
 | `spin_source.png` | 原地转圈：同一姿势 5 个角度，用 `source/spin_frames.py` 对齐、镜像成 `spin_1..spin_8`（在 skin.json 的 `moves` 里用它替掉了 roll） |
@@ -70,7 +71,8 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 
 ```
 python tools/slice_sheet.py skins/koishi/source/sheet_source.png --scale 3.2 --align
-python tools/slice_sheet.py skins/koishi/source/move_source.png --cols 4 --rows 3 --scale 3.0 --align --names walk_4,walk_3,walk_2,walk_1,stroll_4,stroll_3,stroll_2,stroll_1,dizzy_1,roll_1,hop_2,hop_1
+python tools/slice_sheet.py skins/koishi/source/walk_source.png --cols 4 --rows 2 --scale 3.95 --align --names walk_4,walk_3,walk_2,walk_1,stroll_4,stroll_3,stroll_2,stroll_1
+python tools/slice_sheet.py skins/koishi/source/move_source.png --cols 4 --rows 3 --scale 3.0 --align --names=-,-,-,-,-,-,-,-,hop_1,hop_2,roll_1,dizzy_1
 python tools/slice_sheet.py skins/koishi/source/actions_source.png --cols 4 --rows 3 --scale 3.2 --align --names stretch_1,yawn_1,look_1,wave_1,wave_2,fish_1,fish_2,sit_1,dance_1,dance_2,dust_1,dust_2
 python tools/slice_sheet.py skins/koishi/source/peek_source.png --cols 3 --rows 2 --per-row --scale 4.4 --names peek_side_1,peek_side_2,peek_side_oops_1,peek_top_1,peek_top_2,peek_top_oops_1
 python skins/koishi/source/spin_frames.py skins/koishi/source/spin_source.png skins/koishi
