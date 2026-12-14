@@ -4,6 +4,7 @@
 原图是同一姿势的 5 个角度（正面 / 右前 / 右侧 / 右后 / 背面），5 格横排。
 按身体中线（不透明像素的中位 x）左右对齐、按脚底对齐，再镜像出左半边拼成 8 帧。
 旋转图的裁切框不能像 --each 那样按包围盒算（细绳左右不对称，人会左右跳）。
+缩小按方块多数决（同 slice_sheet.py），输出只能是全透明或全不透明，否则描边会混出品红色的边。
 
     python skins/koishi/source/spin_frames.py [原图] [输出目录]
 """
@@ -43,7 +44,29 @@ for c in cells:
 order = [frames[0], frames[1], frames[2], frames[3], frames[4],
          frames[3].transpose(Image.FLIP_LEFT_RIGHT), frames[2].transpose(Image.FLIP_LEFT_RIGHT),
          frames[1].transpose(Image.FLIP_LEFT_RIGHT)]
+def shrink(f, k):
+    """按 k 缩小，跟 tools/slice_sheet.py 一样按方块多数决合成：半透明的边会混出粉边（窗口用品红抠色），
+    所以结果只有「全透明 / 全不透明」两种像素。"""
+    w, h = max(1, round(f.width * k)), max(1, round(f.height * k))
+    src = f.load()
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    dst = out.load()
+    for y in range(h):
+        y0, y1 = int(y / k), min(int((y + 1) / k) + 1, f.height)
+        for x in range(w):
+            x0, x1 = int(x / k), min(int((x + 1) / k) + 1, f.width)
+            rs = gs = bs = n = total = 0
+            for yy in range(y0, y1):
+                for xx in range(x0, x1):
+                    total += 1
+                    r, g, b, a = src[xx, yy]
+                    if a >= 128:
+                        rs += r; gs += g; bs += b; n += 1
+            if n and n * 2 >= total:
+                dst[x, y] = (rs // n, gs // n, bs // n, 255)
+    return out
+
+
 for i, f in enumerate(order, 1):
-    f = f.resize((max(1, round(f.width * SCALE)), max(1, round(f.height * SCALE))), Image.LANCZOS)
-    f.save(os.path.join(OUT, "spin_%d.png" % i))
+    shrink(f, SCALE).save(os.path.join(OUT, "spin_%d.png" % i))
 print("输出 %dx%d -> 缩放后 %dx%d" % (canvas_w, canvas_h, order[0].width * SCALE, order[0].height * SCALE))
