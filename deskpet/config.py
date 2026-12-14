@@ -53,7 +53,35 @@ def _merge(base, over):
 
 
 def load():
-    return _merge(DEFAULTS, load_json(CONFIG_PATH, {}) or {})
+    user = load_json(CONFIG_PATH, {}) or {}
+    cfg = _merge(DEFAULTS, user)
+    if "name" not in user:                             # 没专门写名字：用皮肤 skin.json 里的（换皮肤名字跟着换）
+        skin = load_json(os.path.join(ROOT, cfg["skin"], "skin.json"), {}) or {}
+        cfg["name"] = skin.get("name") or cfg["name"]
+    return cfg
+
+
+def set_top(key, value):
+    """改 config.json 里一个顶层的字符串项（比如 skin）。只动这一行，文件其余的排版不变；没有这一项就插在最前面。"""
+    import json
+    import re
+    try:
+        text = open(CONFIG_PATH, encoding="utf-8", newline="").read()
+    except FileNotFoundError:
+        text = "{\n}\n"
+    item = '"%s": %s' % (key, json.dumps(value, ensure_ascii=False))
+    pat = re.compile(r'^(\s*)"%s"\s*:\s*"(?:[^"\\]|\\.)*"' % re.escape(key), re.M)
+    m = next((m for m in pat.finditer(text) if len(m.group(1).strip("\r\n")) <= 2), None)   # 只认顶层（缩进 ≤ 2）
+    if m:
+        new = text[:m.start()] + m.group(1) + item + text[m.end():]
+    else:
+        m = re.match(r"\s*\{(\r?\n)?", text)
+        nl = m.group(1) or "\n"
+        rest = text[m.end():]
+        new = text[:m.end()] + "  " + item + ("," if rest.strip() != "}" else "") + nl + rest
+    json.loads(new)                                    # 改坏了就别存
+    with open(CONFIG_PATH, "w", encoding="utf-8", newline="") as f:
+        f.write(new)
 
 
 def minutes(cfg, key):

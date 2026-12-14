@@ -28,7 +28,7 @@ from deskpet.bubble import SpeechBubble
 from deskpet.card import show_detail
 from deskpet.extensions import Extensions, load_all
 from deskpet.link import Server
-from deskpet.menu import BubbleMenu, load_icons
+from deskpet.menu import BubbleMenu, TintedIcons, load_icons
 from deskpet.play import PlayManager
 from deskpet.quiet import Quiet
 from deskpet.social import Social
@@ -101,7 +101,16 @@ class Pet:
         self.t = 0
         self.drag = None
         self._hold = None
-        self.menu = BubbleMenu(root, KEY, owner=root, log=log, icons=load_icons(sprite.SKIN_DIR))
+        # 菜单图标：先读默认皮肤的，再用当前皮肤的覆盖（新皮肤不用自带全套图标）；
+        # 皮肤的 skin.json 写了 icon_fill / icon_line 就把所有蓝色泡泡（包括扩展加的）换成那个配色
+        skin_cfg = load_json(os.path.join(sprite.SKIN_DIR, "skin.json"), {})
+        icons = (TintedIcons(skin_cfg["icon_fill"], skin_cfg["icon_line"], data_path("icon_tint"))
+                 if skin_cfg.get("icon_fill") and skin_cfg.get("icon_line") else {})
+        if isinstance(icons, TintedIcons):             # 没图标的文字泡泡也用皮肤的颜色
+            from deskpet import menu as menu_mod
+            menu_mod.BUBBLE = skin_cfg["icon_fill"]
+        load_icons(os.path.join(ROOT, config.DEFAULTS["skin"]), into=icons)
+        self.menu = BubbleMenu(root, KEY, owner=root, log=log, icons=load_icons(sprite.SKIN_DIR, into=icons))
         self.bubble = SpeechBubble(self)
         self.dnd = Quiet(self)
         self.behavior = Behavior(self)

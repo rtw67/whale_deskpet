@@ -79,6 +79,80 @@ def load_icons(skin_dir, into=None):
     return out
 
 
+def _tint_color(r, g, b, fill, line):
+    """蓝色泡泡上的一个像素 -> 换成 fill / line 配色。不是蓝色系的（白色图案、高光、黑、红…）原样返回。"""
+    if b < 60 or b < r + 25:
+        return r, g, b
+    wt = min(1.0, r / 255)                             # 蓝色系里 R 越高，混进去的白越多
+    base_b = (b - wt * 255) / (1 - wt) if wt < 0.98 else b
+    t = max(0.0, min(1.0, (base_b / 253 - 0.5) / 0.5))  # 描边 B≈128，填充 B≈253
+    return tuple(max(0, min(255, round(wt * 255 + (1 - wt) * (line[k] + (fill[k] - line[k]) * t)))) for k in range(3))
+
+
+class TintedIcons(dict):
+    """图标库，放进来的图标自动把蓝色泡泡换成皮肤的配色（皮肤目录的 skin.json 里写 icon_fill / icon_line）。
+
+    扩展直接往 menu.icons 里写的也会换。换好的图存在 cache_dir（按原图文件的路径、修改时间、大小算名字），下次启动直接读。
+    """
+
+    def __init__(self, fill, line, cache_dir):
+        super().__init__()
+        hexrgb = lambda h: tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))  # noqa: E731
+        self.fill, self.line, self.cache_dir = hexrgb(fill), hexrgb(line), cache_dir
+        os.makedirs(cache_dir, exist_ok=True)
+
+    def __setitem__(self, key, pair):
+        done = {}
+        for img in pair:                               # 普通图和悬停图是同一张时只换一次
+            if id(img) not in done:
+                done[id(img)] = self._tint(img)
+        super().__setitem__(key, tuple(done[id(img)] for img in pair))
+
+    @staticmethod
+    def _rows(img):
+        """一次拿到所有像素：每行一个颜色列表。"""
+        rows = img.tk.call(img.name, "data")
+        return [r.split() if isinstance(r, str) else list(r) for r in (rows if isinstance(rows, tuple) else img.tk.splitlist(rows))]
+
+    def _tint(self, img):
+        import hashlib
+        rows = None
+        src = img.cget("file")                         # 从文件读的图：按路径 + 修改时间 + 大小当缓存键，不用读像素（读像素慢）
+        if src and os.path.exists(src):
+            st = os.stat(src)
+            ident = "%s|%s|%s" % (os.path.abspath(src), st.st_mtime_ns, st.st_size)
+        else:
+            rows = self._rows(img)
+            ident = str(rows)
+        key = hashlib.md5(("%s%s%s" % (self.fill, self.line, ident)).encode("utf-8")).hexdigest()
+        path = os.path.join(self.cache_dir, key + ".png")
+        if os.path.exists(path):
+            try:
+                return tk.PhotoImage(file=path)
+            except tk.TclError:
+                pass
+        rows = rows or self._rows(img)
+        w, h = img.width(), img.height()
+        out = tk.PhotoImage(width=w, height=h)
+        data = []
+        for row in rows:
+            line = []
+            for c in row:
+                r, g, b = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+                line.append("#%02x%02x%02x" % _tint_color(r, g, b, self.fill, self.line))
+            data.append("{" + " ".join(line) + "}")
+        out.put(" ".join(data))
+        for y in range(h):                             # 透明的地方照原图抠掉
+            for x in range(w):
+                if img.transparency_get(x, y):
+                    out.transparency_set(x, y, True)
+        try:
+            out.write(path, format="png")
+        except tk.TclError:
+            pass
+        return out
+
+
 def _off_center(img):
     """图里那个圆的圆心离图片正中差多少 (dx, dy)。
 
@@ -120,7 +194,7 @@ class BubbleMenu:
         icons: load_icons() 的结果；有图标的泡泡画图，没有的用代码画。
         """
         self.log = log or (lambda msg: None)
-        self.icons = icons or {}
+        self.icons = icons if icons is not None else {}
         self.offsets = {}          # 图片 -> 圆心偏了多少，量一次记住（见 _off_center）
         self.root = root
         self.key = key

@@ -160,9 +160,46 @@ def settings_entries(pet):
     return [
         {"label": "自启", "icon": "power", "tip": "已开启" if on else "已关闭",
          "cb": lambda: toggle_autostart(pet)},
+        {"label": "皮肤", "icon": "outfit", "tip": "切换形象", "sub": True, "cb": lambda: skin_entries(pet)},
         {"label": "配置", "icon": "config", "tip": "配置文件", "cb": open_config},
         {"label": "数据", "icon": "folder", "tip": "数据目录", "cb": lambda: os.startfile(DATA_DIR)},
     ]
+
+
+def list_skins():
+    """skins/ 下能用的皮肤（有 idle_*.png 的目录）：[(相对路径, 显示名)]。显示名取 skin.json 的 name，没有就用目录名。"""
+    import glob
+    from deskpet.util import load_json
+    out = []
+    for d in sorted(glob.glob(os.path.join(ROOT, "skins", "*"))):
+        if glob.glob(os.path.join(d, "idle_*.png")):
+            name = (load_json(os.path.join(d, "skin.json"), {}) or {}).get("name") or os.path.basename(d)
+            out.append(("skins/" + os.path.basename(d), name))
+    return out
+
+
+def skin_entries(pet):
+    cur = os.path.normcase(os.path.abspath(os.path.join(ROOT, pet.cfg["skin"])))
+    out = []
+    for rel, name in list_skins():
+        if os.path.normcase(os.path.abspath(os.path.join(ROOT, rel))) == cur:
+            out.append({"label": name, "tip": "使用中", "cb": None})
+        else:
+            out.append({"label": name, "tip": "切换", "cb": lambda rel=rel, name=name: switch_skin(pet, rel, name)})
+    return out
+
+
+def switch_skin(pet, rel, name):
+    """存进 config.json，再重启（皮肤、菜单图标都是启动时读的）。"""
+    try:
+        config.set_top("skin", rel)
+    except (OSError, ValueError) as e:
+        pet.log("切换皮肤失败：%s" % e)
+        pet.say("没换成…（%s）" % e, 6)
+        return
+    pet.log("切换皮肤：%s（%s）" % (name, rel))
+    pet.say("换成%s啦，马上回来～" % name, 3, fun=True)
+    pet.root.after(1500, pet.restart)
 
 
 def toggle_autostart(pet):
