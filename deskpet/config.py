@@ -22,6 +22,7 @@ DEFAULTS = {
     "home_range": 260,             # 溜达范围：离家左右各多少像素
     "home_rise": 110,              # 最多比家高多少像素
     "wander_gap": [40, 120],       # 多少秒溜达一次
+    "move_weights": {},            # 各走法出现的频率，比如 {"walk": 3, "roll": 1}；不写按 behavior.MOVES 的默认
     "action_gap": [8, 20],         # 多少秒做一个小动作
     "cross_chance": None,          # 溜达时「路过」横穿屏幕的概率；None = 溜达范围够大（≥500px）时 0.08
     "oops_words": ["失败", "出错", "错误", "过期"],    # 提醒标题带这些字，她会滑跪

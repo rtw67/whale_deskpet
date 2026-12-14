@@ -105,6 +105,7 @@ class Pet:
         # 菜单图标：先读默认皮肤的，再用当前皮肤的覆盖（新皮肤不用自带全套图标）；
         # 皮肤的 skin.json 写了 icon_fill / icon_line 就把所有蓝色泡泡（包括扩展加的）换成那个配色
         skin_cfg = load_json(os.path.join(sprite.SKIN_DIR, "skin.json"), {})
+        self.skin_cfg = skin_cfg                          # skin.json：名字、配色、走法（behavior.py 读）
         icons = (TintedIcons(skin_cfg["icon_fill"], skin_cfg["icon_line"], data_path("icon_tint"))
                  if skin_cfg.get("icon_fill") and skin_cfg.get("icon_line") else {})
         theme.apply_skin(skin_cfg.get("colors"))        # 气泡、文字泡泡、悬停色等（见 skins/koishi/README.md）

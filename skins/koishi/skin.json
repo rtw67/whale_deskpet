@@ -10,5 +10,17 @@
     "BUBBLE_HOVER": "#35A595",
     "SHINE": "#c4f0e8"
   },
-  "menu_span": 170
+  "menu_span": 170,
+  "moves": {
+    "roll": null,
+    "spin": {
+      "speed": 1.2,
+      "frames": [
+        "spin"
+      ],
+      "mode": "walk",
+      "rate": 1,
+      "after": "dizzy"
+    }
+  }
 }

@@ -33,7 +33,9 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 ```json
 {"name": "恋恋", "icon_fill": "#3FB8A8", "icon_line": "#165048", "menu_radius": 132, "menu_span": 170,
  "colors": {"BUBBLE": "#23857A", "BUBBLE_EDGE": "#d2f4ee", "BUBBLE_HINT": "#d6f5ef",
-            "BUBBLE_HOVER": "#35A595", "SHINE": "#c4f0e8"}}
+            "BUBBLE_HOVER": "#35A595", "SHINE": "#c4f0e8"},
+ "moves": {"roll": null,
+           "spin": {"speed": 1.2, "frames": ["spin"], "mode": "walk", "rate": 1, "after": "dizzy"}}}
 ```
 
 - `name`：她叫什么（`config.json` 里没写 `name` 时用它，设置 →「皮肤」列表里也显示它）
@@ -45,6 +47,10 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 - `colors`：按名字换界面颜色（`deskpet/theme.py` 和 `deskpet/menu.py` 里的常量）：
   `BUBBLE` 说话气泡和文字泡泡的底色（上面是白字，别太浅）、`BUBBLE_EDGE` 描边、`BUBBLE_HINT` 气泡上的 ×、
   `BUBBLE_HOVER` 泡泡悬停、`SHINE` 泡泡高光
+- `moves`：改这套皮肤的走法（走路 / 踱步 / 跳 / 转圈…），一趟溜达里每段随机挑一种。
+  写 `null` 去掉内置的，写参数加新的；参数说明见 `deskpet/behavior.py` 的 `MOVES`。
+  这里去掉「抱成球滚」（戴大帽子转图片很怪），加了个「原地转圈」`spin`（用 `spin_1..8` 的图，转完晕一下）。
+  想让哪种走法多出现，在 `config.json` 的 `move_weights` 里调，比如 `{"walk": 3, "spin": 1}`。
 
 `persona.md` 是聊天的人设（`{name}` 会换成名字），`config.json` 的 `chat.persona` / `persona_file` 优先。
 
@@ -56,7 +62,7 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 | `move_source.png` | 移动：walk stroll hop roll dizzy（原图是左右镜像过的：走路要朝右） |
 | `actions_source.png` | 小动作：stretch yawn look wave fish sit dance dust |
 | `peek_source.png` | 捉迷藏探头：peek_side（左边探头）、peek_top（顶上倒挂），各带一张 _oops |
-| `spin_source.png` | 原地转圈：同一姿势 5 个角度，用 `source/spin_frames.py` 对齐、镜像成 `spin_1..spin_8`（有 spin 就不再用 roll 转图，戴大帽子转图片很怪） |
+| `spin_source.png` | 原地转圈：同一姿势 5 个角度，用 `source/spin_frames.py` 对齐、镜像成 `spin_1..spin_8`（在 skin.json 的 `moves` 里用它替掉了 roll） |
 | `extra_source.png` | back（背影）、cover（捂眼数数）、rps_rock / rps_scissors / rps_paper（猜拳）、shy（害羞） |
 
 原图都是透明底（AI 出的是品红底 #FF00FF，抠掉了：白底的话细绳圈住的白色抠不干净）。

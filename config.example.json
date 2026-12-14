@@ -9,6 +9,7 @@
   "home_range": 260,
   "home_rise": 110,
   "wander_gap": [40, 120],
+  "move_weights": {"walk": 3, "stroll": 3, "hop": 2, "roll": 1},
   "action_gap": [8, 20],
   "oops_words": ["失败", "出错", "错误", "过期"],
   "fullscreen_quiet": true,

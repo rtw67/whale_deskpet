@@ -10,11 +10,18 @@
 两类东西：
   小动作  原地做一会儿：吃白饭、开心、扭头、摇尾巴、伸懒腰、打哈欠、张望、挥手、
           摸鱼、坐下、跳舞、掸灰……
-  移动    在「家」附近左右溜达：普通走 / 背手踱步 / 小跳 / 翻滚（滚完晕一下）。
-          「家」= 你最后一次把她拖到的位置，最多离家 home_range 像素（config），不会越走越远去挡东西。
+  移动    在「家」附近左右溜达：几种走法随机挑（见 MOVES），「家」= 你最后一次把她拖到的位置，
+          最多离家 home_range 像素（config），不会越走越远去挡东西。
+
+她只有四种状态（state）：
+  idle    闲着，等「下次小动作」「下次溜达」的计时
+  action  正在做小动作（action["until"] 到了就回 idle）
+  move    正在走一段（画面由 _move_frame 决定）
+  pause   两段之间歇脚（可能顺带做个小动作）
+跳、转身、举牌这些外部打断（interrupt）都回 idle。
 
 图都是「有就用，没有就退回」：新动作的图放进皮肤目录就自动生效，见 sprite.py。
-走路类的图只画朝右的，朝左时程序镜像；翻滚只要一张抱成球的 roll_1，程序转 4 个角度；皮肤有 spin_*（原地转圈）就换成播它。
+各自的走法要用哪些图写在 MOVES 里，皮肤可以在 skin.json 的 "moves" 里改、加、删（不用改代码）。
 """
 
 import math
@@ -43,12 +50,21 @@ ACTIONS = {
 }
 FAST = {"wag": 1, "dance": 3, "wave": 3, "dust": 3}   # 这几个动作帧换得快一点
 
-# 移动方式：名字 -> (每 MOVE_MS 走几像素, 需要的图, 没图时退回的表情)
+# 移动方式：名字 -> 参数（一趟里每一段随机挑一种）
+#   speed     每 MOVE_MS 走几像素
+#   frames    用哪几个表情的图，按顺序取皮肤里第一个有的（"roll" 的图加载时会转出 4 个角度）
+#   mode      "walk" 边走边播 / "hop" 按下蹲-腾空-落地的节奏走 / "spin" 转着走
+#   rate      帧速度，越大换得越快（默认 2）
+#   fallback  没有 frames 里的图时退用哪个表情；没写又没图就不做这个走法
+#   after     一段走完接着做个动作（比如转完晕一下）
+# 皮肤 skin.json 的 "moves" 可以改现有的、加新的、或者写 null 去掉不要的：
+#   "moves": {"roll": null, "spin": {"speed": 1.6, "frames": ["spin"], "mode": "spin", "after": "dizzy"}}
+# config.json 的 "move_weights" 调各走法的出场频率：{"walk": 3, "spin": 1}
 MOVES = {
-    "walk":   (1.6, "walk", "idle"),
-    "stroll": (0.9, "stroll", "walk"),          # 背手慢慢踱
-    "hop":    (2.2, "hop", "idle"),
-    "roll":   (3.2, "roll", None),              # 没有抱球图就不滚
+    "walk":   {"speed": 1.6, "frames": ("walk",), "mode": "walk", "fallback": "idle"},
+    "stroll": {"speed": 0.9, "frames": ("stroll",), "mode": "walk", "fallback": "walk", "rate": 3},   # 背手慢慢踱
+    "hop":    {"speed": 2.2, "frames": ("hop",), "mode": "hop", "fallback": "idle"},
+    "roll":   {"speed": 3.2, "frames": ("roll",), "mode": "walk", "rate": 1, "after": "dizzy"},      # 抱成球滚
 }
 # 一跳的节奏（单位 MOVE_MS）：下蹲蓄力 → 腾空（只有这段往前移） → 落地下蹲
 HOP_CROUCH, HOP_AIR, HOP_LAND = 4, 12, 4
@@ -73,11 +89,23 @@ def hop_pose(k):
 class Behavior:
     def __init__(self, pet):
         self.pet = pet
+        self.state = "idle"        # idle / action / move / pause，见文件头
         self.action = None         # {"name", "expr", "flip", "until"}
         self.move = None           # {"style", "x", "target", "dir", "base_y", "k"}
+        self.moves = self._merge_moves()
         self.gen = 0               # 第几趟溜达：打断后马上又开一趟时，上一趟残留的定时器认出自己过期了
         self.next_action = time.time() + random.uniform(6, 12)
         self.next_move = time.time() + random.uniform(20, 40)
+
+    def _merge_moves(self):
+        """内置走法 + 皮肤 skin.json 的 "moves"（改 / 加 / null 删）。"""
+        out = {name: dict(st) for name, st in MOVES.items()}
+        for name, patch in ((getattr(self.pet, "skin_cfg", None) or {}).get("moves") or {}).items():
+            if patch is None:
+                out.pop(name, None)
+            else:
+                out.setdefault(name, {}).update(patch)
+        return out
 
     # ------------------------------------------------------------------ 外部调用
     def interrupt(self):
@@ -85,20 +113,23 @@ class Behavior:
         self.action = None
         if self.move:
             self._stop_move(save=True)
+        self.state = "idle"
 
     def step(self, now, t):
-        cfg = self.pet.cfg
-        if self.move and self.move.get("pause"):
+        """每个 tick 调一次，返回这一帧画什么（None = 正常发呆眨眼）。状态转移都在这里。"""
+        if self.state == "pause":
             # 两段之间歇脚：有动作就做动作，没有就站着（朝着刚才走的方向）
             if self.action and now < self.action["until"]:
-                return self.action["expr"], self.action["flip"], FAST.get(self.action["name"])
+                return self._action_frame()
             return ("idle", self.move["dir"] < 0, 7)
-        if self.move:
+        if self.state == "move":
             return self._move_frame(t)
-        if self.action:
-            if now < self.action["until"]:
-                return self.action["expr"], self.action["flip"], FAST.get(self.action["name"])
-            self.action = None
+        if self.state == "action":
+            if self.action and now < self.action["until"]:
+                return self._action_frame()
+            self._to_idle()
+        # idle
+        cfg = self.pet.cfg
         if cfg["wander"] and now >= self.next_move:
             self.next_move = now + random.uniform(*cfg["wander_gap"])
             if self._start_move():
@@ -107,6 +138,15 @@ class Behavior:
             self.next_action = now + random.uniform(*cfg["action_gap"])
             self._start_action(now)
         return None
+
+    def _action_frame(self):
+        a = self.action
+        return a["expr"], a["flip"], FAST.get(a["name"])
+
+    def _to_idle(self):
+        self.action = None
+        self.move = None
+        self.state = "idle"
 
     # ------------------------------------------------------------------ 小动作
     def has(self, expr):
@@ -121,6 +161,7 @@ class Behavior:
         if self.has(expr):
             self.interrupt()
             self.action = {"name": expr, "expr": expr, "flip": False, "until": time.time() + duration}
+            self.state = "action"
 
     def _start_action(self, now, name=None, duration=None):
         names = [n for n, (_, _, need) in ACTIONS.items() if self.has(need)]
@@ -137,6 +178,7 @@ class Behavior:
         if name == "look" and random.random() < 0.5:
             flip = True                                      # 往另一边张望
         self.action = {"name": name, "expr": expr, "flip": flip, "until": now + dur}
+        self.state = "action"
 
     # ------------------------------------------------------------------ 移动
     def _start_move(self):
@@ -147,7 +189,7 @@ class Behavior:
         """
         if not self.pet.stats.can_wander():
             return False                                     # 累了，不想动
-        if not self._styles():
+        if not self._moves():
             return False
         p = self.pet
         x, y = float(p.root.winfo_x()), float(p.root.winfo_y())
@@ -169,6 +211,7 @@ class Behavior:
                 cx, cy = tx, ty
         self.move = {"stops": stops, "x": x, "y": y}
         self._next_leg()
+        self.state = "move"
         self.gen += 1
         p.root.after(MOVE_MS, self._tick_move, self.gen)
         return True
@@ -181,9 +224,25 @@ class Behavior:
         lo_x, hi_x, _, _ = self._area()
         return CROSS_CHANCE if hi_x - lo_x >= 500 else 0.0
 
-    def _styles(self):
-        return [st for st, (_, need, fallback) in MOVES.items()
-                if self.has(need) or (fallback and self.has(fallback))]
+    def _frames_for(self, st):
+        """这种走法用哪个表情的图：按顺序取第一个皮肤里有的；都没有返回 None。"""
+        for expr in st.get("frames") or ():
+            if self.has(expr):
+                return expr
+        return None
+
+    def _moves(self):
+        """这身皮肤能用的走法。"""
+        return [name for name, st in self.moves.items()
+                if self._frames_for(st) or (st.get("fallback") and self.has(st["fallback"]))]
+
+    def _move_weight(self, name):
+        """出场频率：自带图的走 3，只能借别家图的 1；config.json 的 move_weights 可以一个走法一个数。"""
+        custom = (self.pet.cfg.get("move_weights") or {}).get(name)
+        if custom is not None:
+            return max(0.0, float(custom))
+        st = self.moves[name]
+        return 3 if self._frames_for(st) else 1
 
     def _area(self):
         """能溜达的范围：家附近，但家贴着屏幕边时整体往里挪，两边都有地方走。"""
@@ -201,11 +260,11 @@ class Behavior:
         return lo, hi, max(10, base - rise), base
 
     def _next_leg(self):
-        """开始下一段：换个走法，路线带一点弧度。"""
+        """开始下一段：随机换个走法，路线带一点弧度。"""
         m = self.move
         tx, ty = m["stops"].pop(0)
-        styles = self._styles()
-        weights = [3 if self.has(MOVES[st][1]) else 1 for st in styles]
+        styles = self._moves()
+        weights = [self._move_weight(st) for st in styles]
         dist = ((tx - m["x"]) ** 2 + (ty - m["y"]) ** 2) ** 0.5
         if dist > 350:                                        # 远的时候不背手慢慢踱
             weights = [w * (0.3 if st == "stroll" else 1) for st, w in zip(styles, weights)]
@@ -223,21 +282,23 @@ class Behavior:
             if m["pause"] == 0:
                 self.action = None
                 self._next_leg()
+                self.state = "move"
             self.pet.root.after(MOVE_MS, self._tick_move, gen)
             return
-        speed = MOVES[m["style"]][0]
+        st = self.moves[m["style"]]
+        speed = st["speed"]
         m["k"] += 1
         lift = 0
-        if m["style"] == "hop":
+        if st.get("mode") == "hop":
             # 只在空中往前移，下蹲和落地时原地不动；平均速度和设定的一样
             lift, _, moving = hop_pose(m["k"])
             if moving:
                 m["done"] += speed * HOP_TICKS / HOP_AIR
         else:
             m["done"] += speed
-        if (m["style"] in ("walk", "stroll") and not self.has(m["style"])
-                and not (m["style"] == "stroll" and self.has("walk"))):
-            # 还没有走路图：拿站着的图走会像在平移滑行，加一点一颠一颠的
+        expr = self._frames_for(st)
+        if st.get("mode") == "walk" and expr not in ("walk", "stroll"):
+            # 没有自己的走路图（借站着的图平移会像滑行）：加一点一颠一颠的
             lift = 2 if (m["k"] // 5) % 2 else 0
         # 沿着一条略弯的线走：直线插值 + 垂直方向鼓出 bend * sin
         f = min(m["done"] / m["dist"], 1.0)
@@ -258,17 +319,19 @@ class Behavior:
             if m["stops"]:
                 # 段间停一下：有时张望 / 扭头，有时就站着
                 m["pause"] = random.randint(15, 60)          # 0.6 ~ 2.4 秒
+                self.state = "pause"
                 if random.random() < 0.6:
                     self._start_action(time.time(), random.choice(["look", "turn", "wave"]))
                 self.pet.root.after(MOVE_MS, self._tick_move, gen)
                 return
-            style = m["style"]
+            after = st.get("after")
             self._stop_move(save=True)
             self.pet.stats.event("move")                     # 溜达一趟花一点体力
-            # 滚完晕一下；走完有时停下来张望
+            # 比如转完晕一下；走完有时停下来张望
             now = time.time()
-            if style == "roll" and self.has("dizzy"):
-                self.action = {"name": "dizzy", "expr": "dizzy", "flip": False, "until": now + 2.5}
+            if after and self.has(after):
+                self.action = {"name": after, "expr": after, "flip": False, "until": now + 2.5}
+                self.state = "action"
             elif random.random() < 0.5:
                 self._start_action(now, random.choice(["look", "turn", "wave", "cheer"]))
             return
@@ -281,22 +344,22 @@ class Behavior:
         self.pet.root.geometry("+%d+%d" % (int(m["x"]), int(m["y"])))
         if save:
             self.pet.save_pos(home=False)
+        if self.state in ("move", "pause"):
+            self.state = "idle"
 
     def _move_frame(self, t):
         """移动中这一帧画什么：(表情, 是否镜像, 帧速度)。图都是朝右的，往左走就镜像。"""
         m = self.move
-        style = m["style"]
+        st = self.moves[m["style"]]
         flip = m["dir"] < 0
-        need, fallback = MOVES[style][1], MOVES[style][2]
-        if style == "hop":
+        expr = self._frames_for(st)
+        if st.get("mode") == "hop":
             _, frame, _ = hop_pose(m["k"])
-            if self.has("hop"):
-                return ("hop", flip, ("frame", frame))     # hop_1 下蹲，hop_2 腾空
-            return ("idle", flip, 2)
-        if style == "roll":
-            return ("roll", flip, 1)
-        if self.has(need):
-            return (need, flip, 2 if style == "walk" else 3)
-        if fallback == "walk" and self.has("walk"):
-            return ("walk", flip, 3)
-        return (fallback, flip, 2)
+            if expr:
+                return (expr, flip, ("frame", frame))     # hop_1 下蹲，hop_2 腾空
+            return ((st.get("fallback") or "idle"), flip, 2)
+        if expr:
+            return (expr, flip, st.get("rate", 2))
+        if self.has(st.get("fallback") or ""):
+            return (st["fallback"], flip, 3)
+        return ("idle", flip, 2)
