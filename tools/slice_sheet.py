@@ -18,6 +18,8 @@
 
 不写 --names 时按第一张精灵表约定的 12 个动作命名（见 NAMES）；名字写 - 的格子跳过。
 白底的图加 --white-bg；每行个数不一样（比如 2、3、2、2）用 --layout 2,3,2,2。
+连续动作的几帧 AI 常画成一路往右走（各帧身体位置不同），加 --align 按下半身中线对齐，
+播起来才不会一帧跳回原处；探头图这种靠边的别加。
 """
 
 import argparse
@@ -155,6 +157,9 @@ def main():
     ap.add_argument("--names", default=None, help="逗号分隔的输出文件名（不含 .png），默认是桌宠的 12 个动作")
     ap.add_argument("--white-bg", action="store_true",
                     help="图是白底不是透明底：先把和四边连着的白色抠掉")
+    ap.add_argument("--align", action="store_true",
+                    help="各帧按下半身（裙子/脚）的中线左右对齐：AI 常把连续动作画成一路往右走，"
+                         "不对齐播起来会一帧跳回原处")
     ap.add_argument("--layout", default=None,
                     help="每行几个不一样时用，比如 2,3,2,2（这时 --cols / --rows 不用写）")
     args = ap.parse_args()
@@ -205,39 +210,65 @@ def main():
     if os.path.basename(out_dir) == "source":            # 原图在 source/ 里：输出到皮肤目录
         out_dir = os.path.dirname(out_dir)
     names = args.names.split(",") if args.names else NAMES
-    for i, name in enumerate(names[:len(cells)]):
-        if name == "-":                              # 名字写 - 的格子不要（画坏了、或者要输出到别处）
-            continue
+
+    def build(i):
+        """一格 -> (宽, 高, {(x, y): (r, g, b)})，每格按它覆盖的源像素合成一个输出像素。"""
         x0, y0, ow, oh = boxes[i]
-        # 每个输出像素收集它覆盖的源像素
         buckets = {}
         for x, y, c in cells[i]:
             buckets.setdefault((int((x - x0) / s), int((y - y0) / s)), []).append(c)
         need = s * s / 2                             # 过半才算不透明（小数倍时每格源像素数不一样，按平均算）
-        frame = tk.PhotoImage(width=ow, height=oh)
+        pix = {}
+        for (ox_, oy_), cs in buckets.items():
+            if len(cs) > need:
+                pix[(ox_, oy_)] = (sum(c[0] for c in cs) // len(cs),
+                                   sum(c[1] for c in cs) // len(cs),
+                                   sum(c[2] for c in cs) // len(cs))
+        return ow, oh, pix
+
+    def body_x(ow, oh, pix):
+        """下半身的中线：站着的图取脚和裙子，跳 / 蹲的图也稳；手臂、细绳左右晃不影响。"""
+        if not pix:
+            return ow / 2.0
+        y_lo = min(y for _, y in pix)
+        y_hi = max(y for _, y in pix)
+        cut = y_hi - max(1, int((y_hi - y_lo + 1) * 0.45))
+        xs = sorted(x for (x, y) in pix if y >= cut)
+        return xs[len(xs) // 2] if xs else ow / 2.0
+
+    todo = [(i, name) for i, name in enumerate(names[:len(cells)]) if name != "-"]   # 名字写 - 的格子不要
+    built = [(i, name, build(i)) for i, name in todo]
+    if args.align and len(built) > 1:
+        bases = [body_x(ow, oh, pix) for _, _, (ow, oh, pix) in built]
+        target = sorted(bases)[len(bases) // 2]
+        shift = max(abs(b - target) for b in bases)
+        width = int(max(ow for _, _, (ow, oh, pix) in built) + 2 * shift + 2)
+        out = []
+        for i, name, (ow, oh, pix) in built:
+            dx = int(round(width / 2.0 - body_x(ow, oh, pix)))
+            out.append((i, name, width, oh, {(x + dx, y): c for (x, y), c in pix.items()}))
+        built = out
+        print("对齐：中线 %.1f，最远偏 %d 像素，画布加宽到 %d" % (target, int(shift), width))
+    else:
+        built = [(i, name, max(ow, max((x for x, _ in pix), default=-1) + 1), oh, pix)
+                 for i, name, (ow, oh, pix) in built]
+
+    for i, name, width, oh, pix in built:
         rows = []
-        opaque = set()
         for oy_ in range(oh):
             line = []
-            for ox_ in range(ow):
-                cs = buckets.get((ox_, oy_))
-                if cs and len(cs) > need:
-                    r = sum(c[0] for c in cs) // len(cs)
-                    g = sum(c[1] for c in cs) // len(cs)
-                    b = sum(c[2] for c in cs) // len(cs)
-                    line.append("#%02x%02x%02x" % (r, g, b))
-                    opaque.add((ox_, oy_))
-                else:
-                    line.append("#000000")
+            for ox_ in range(width):
+                c = pix.get((ox_, oy_))
+                line.append("#%02x%02x%02x" % c if c else "#000000")
             rows.append("{" + " ".join(line) + "}")
+        frame = tk.PhotoImage(width=width, height=oh)
         frame.put(" ".join(rows))
         for oy_ in range(oh):
-            for ox_ in range(ow):
-                if (ox_, oy_) not in opaque:
+            for ox_ in range(width):
+                if (ox_, oy_) not in pix:
                     frame.transparency_set(ox_, oy_, True)
-        path = os.path.join(out_dir, name + ".png")
-        frame.write(path, format="png")
-        print("  %-8s %5d 个像素" % (name, len(opaque)))
+        frame.write(os.path.join(out_dir, name + ".png"), format="png")
+        print("  %-8s %dx%d %5d 个像素" % (name, width, oh, len(pix)))
     root.destroy()
     return 0
 
