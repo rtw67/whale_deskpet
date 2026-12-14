@@ -2,12 +2,13 @@
   "name": "恋恋",
   "icon_fill": "#3FB8A8",
   "icon_line": "#165048",
-  "menu_radius": 135,
+  "menu_radius": 132,
   "colors": {
     "BUBBLE": "#23857A",
     "BUBBLE_EDGE": "#d2f4ee",
     "BUBBLE_HINT": "#d6f5ef",
     "BUBBLE_HOVER": "#35A595",
     "SHINE": "#c4f0e8"
-  }
+  },
+  "menu_span": 170
 }

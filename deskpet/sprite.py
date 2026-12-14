@@ -6,6 +6,7 @@
     表情: idle（发呆） blink（眨眼） talk（说话） alarm（举红牌：有事要你处理） qr（要扫码）
           happy（开心） sleep（睡觉） eat（吃白饭） oops（滑跪认错）
     移动: walk（走路，4 帧） stroll（背手踱步，4 帧） hop（1 下蹲 2 腾空） roll（抱成球，1 帧）
+          spin（原地转一圈，按序号播；有它就代替 roll）
           dizzy（滚完晕乎乎）—— 都只画朝右的，往左走程序镜像；roll 程序转出 4 个角度
     小动作: stretch yawn look wave fish sit dance dust（见 behavior.py 的 ACTIONS）
     同一个表情多张就按序号轮播。缺的表情退回 idle；idle 是必须有的。
@@ -24,7 +25,7 @@ from deskpet.util import ROOT
 
 SKIN_DIR = os.path.join(ROOT, "skins", "whale")      # app 启动时按 config.json 的 skin 改
 EXPRESSIONS = ("idle", "blink", "talk", "alarm", "qr", "happy", "sleep", "eat", "oops",
-               "walk", "stroll", "hop", "roll", "dizzy",
+               "walk", "stroll", "hop", "roll", "spin", "dizzy",
                "stretch", "yawn", "look", "wave", "fish", "sit", "dance", "dust",
                # 捉迷藏探头用（可选）：只画伸出来的那部分，图的边就是屏幕边
                "peek_side", "peek_side_oops", "peek_top", "peek_top_oops",
@@ -52,7 +53,10 @@ def load_skin():
                 continue
         if frames:
             out[expr] = frames
-    if "roll" in out:
+    if "spin" in out:
+        # 有原地转圈的图（spin_1.. 按顺序转一圈）就用它代替翻滚：抱不成球的形象（比如戴大帽子）转图片很怪
+        out["roll"] = out.pop("spin")
+    elif "roll" in out:
         # 翻滚：一张抱成球的图，转出 0/90/180/270 四帧（往右滚是顺时针）
         ball = out["roll"][0]
         r90 = rotate90(ball)

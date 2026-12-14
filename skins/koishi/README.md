@@ -31,7 +31,7 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 ## skin.json
 
 ```json
-{"name": "恋恋", "icon_fill": "#3FB8A8", "icon_line": "#165048", "menu_radius": 135,
+{"name": "恋恋", "icon_fill": "#3FB8A8", "icon_line": "#165048", "menu_radius": 132, "menu_span": 170,
  "colors": {"BUBBLE": "#23857A", "BUBBLE_EDGE": "#d2f4ee", "BUBBLE_HINT": "#d6f5ef",
             "BUBBLE_HOVER": "#35A595", "SHINE": "#c4f0e8"}}
 ```
@@ -39,7 +39,9 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 - `name`：她叫什么（`config.json` 里没写 `name` 时用它，设置 →「皮肤」列表里也显示它）
 - `icon_fill` / `icon_line`：右键菜单的图标泡泡换成这个配色（填充 / 描边）。皮肤自己不用带图标：
   缺的图标用默认皮肤（鲸鱼娘）的，扩展加的图标也一起换色；换好的图缓存在 `data/icon_tint/`
-- `menu_radius`：右键泡泡围成的弧离她多远（默认 160，是按鲸鱼娘调的）
+- `menu_radius` / `menu_span`：右键泡泡围成的弧离她多远、张开多少度（默认 160 / 140，是按鲸鱼娘调的）。
+  半径改小时角度得跟着张大，否则一圈几个泡泡会叠在一起：间距 ≈ 半径 × 弧度的每格角度，
+  要略大于泡泡直径（50）。这里是 132 像素 + 170°（间距 56，和默认一样）。写小了程序会按需要的角度放大并记日志
 - `colors`：按名字换界面颜色（`deskpet/theme.py` 和 `deskpet/menu.py` 里的常量）：
   `BUBBLE` 说话气泡和文字泡泡的底色（上面是白字，别太浅）、`BUBBLE_EDGE` 描边、`BUBBLE_HINT` 气泡上的 ×、
   `BUBBLE_HOVER` 泡泡悬停、`SHINE` 泡泡高光
@@ -54,6 +56,7 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 | `move_source.png` | 移动：walk stroll hop roll dizzy（原图是左右镜像过的：走路要朝右） |
 | `actions_source.png` | 小动作：stretch yawn look wave fish sit dance dust |
 | `peek_source.png` | 捉迷藏探头：peek_side（左边探头）、peek_top（顶上倒挂），各带一张 _oops |
+| `spin_source.png` | 原地转圈：同一姿势 5 个角度，用 `source/spin_frames.py` 对齐、镜像成 `spin_1..spin_8`（有 spin 就不再用 roll 转图，戴大帽子转图片很怪） |
 | `extra_source.png` | back（背影）、cover（捂眼数数）、rps_rock / rps_scissors / rps_paper（猜拳）、shy（害羞） |
 
 原图都是透明底（AI 出的是品红底 #FF00FF，抠掉了：白底的话细绳圈住的白色抠不干净）。
@@ -64,5 +67,6 @@ python tools/slice_sheet.py skins/koishi/source/sheet_source.png --scale 3.2
 python tools/slice_sheet.py skins/koishi/source/move_source.png --cols 4 --rows 3 --scale 3.0 --names walk_4,walk_3,walk_2,walk_1,stroll_4,stroll_3,stroll_2,stroll_1,dizzy_1,roll_1,hop_2,hop_1
 python tools/slice_sheet.py skins/koishi/source/actions_source.png --cols 4 --rows 3 --scale 3.2 --names stretch_1,yawn_1,look_1,wave_1,wave_2,fish_1,fish_2,sit_1,dance_1,dance_2,dust_1,dust_2
 python tools/slice_sheet.py skins/koishi/source/peek_source.png --cols 3 --rows 2 --per-row --scale 4.4 --names peek_side_1,peek_side_2,peek_side_oops_1,peek_top_1,peek_top_2,peek_top_oops_1
+python skins/koishi/source/spin_frames.py skins/koishi/source/spin_source.png skins/koishi
 python tools/slice_sheet.py skins/koishi/source/extra_source.png --cols 3 --rows 2 --each --scale 3.8 --names back_1,cover_1,rps_rock_1,rps_scissors_1,rps_paper_1,shy_1
 ```

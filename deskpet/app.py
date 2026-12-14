@@ -11,6 +11,7 @@
 免打扰（手动开、或者有程序全屏）时不说话不乱动，提醒攒到结束再冒（见 quiet.py）。
 """
 
+import math
 import os
 import queue
 import random
@@ -107,9 +108,14 @@ class Pet:
         icons = (TintedIcons(skin_cfg["icon_fill"], skin_cfg["icon_line"], data_path("icon_tint"))
                  if skin_cfg.get("icon_fill") and skin_cfg.get("icon_line") else {})
         theme.apply_skin(skin_cfg.get("colors"))        # 气泡、文字泡泡、悬停色等（见 skins/koishi/README.md）
-        if skin_cfg.get("menu_radius"):                # 右键泡泡围成的弧离她多远
+        if skin_cfg.get("menu_radius") or skin_cfg.get("menu_span"):
             from deskpet import menu as menu_mod
-            menu_mod.R = int(skin_cfg["menu_radius"])
+            r, span = int(skin_cfg.get("menu_radius") or menu_mod.R), float(skin_cfg.get("menu_span") or menu_mod.SPAN)
+            # 半径小了角度就得张大，不然相邻泡泡会叠在一起：间距 = 半径 * 弧度（一圈 8 个的间隔）
+            need = math.degrees((menu_mod.D + 6) / r) * (menu_mod.MAX_ITEMS - 1)
+            menu_mod.R, menu_mod.SPAN = r, max(span, need)
+            if span < need:
+                log("皮肤 menu_span 太小（泡泡会叠）：按 %.0f° 用" % need)
         load_icons(os.path.join(ROOT, config.DEFAULTS["skin"]), into=icons)
         self.menu = BubbleMenu(root, KEY, owner=root, log=log, icons=load_icons(sprite.SKIN_DIR, into=icons))
         self.bubble = SpeechBubble(self)
