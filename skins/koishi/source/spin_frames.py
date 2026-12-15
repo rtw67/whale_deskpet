@@ -18,12 +18,45 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else "spin_source.png"
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCALE = 0.32
 im = Image.open(SRC).convert("RGBA")
+from collections import deque
+
+
+def drop_debris(fig):
+    """去掉和主体不相连的小碎块（相邻格子的绳子尾巴串进了这一格）。"""
+    px = fig.load()
+    w, h = fig.size
+    seen = set()
+    comps = []
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] and (x, y) not in seen:
+                q = deque([(x, y)]); seen.add((x, y)); pts = []
+                while q:
+                    cx_, cy_ = q.popleft(); pts.append((cx_, cy_))
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            nx, ny = cx_ + dx, cy_ + dy
+                            if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen and px[nx, ny][3]:
+                                seen.add((nx, ny)); q.append((nx, ny))
+                comps.append(pts)
+    if len(comps) < 2:
+        return fig
+    big = max(len(c) for c in comps)
+    for c in comps:
+        if len(c) < big * 0.05:
+            for x, y in c:
+                px[x, y] = (0, 0, 0, 0)
+            print("  去掉碎块 %d 像素" % len(c))
+    return fig
+
+
 w, h = im.size; cw = w // 5
 cells = []
 for i in range(5):
     cell = im.crop((i * cw, 0, (i + 1) * cw, h))
-    box = cell.getbbox()
-    fig = cell.crop(box)
+    fig = drop_debris(cell)
+    box = fig.getbbox()
+    fig = fig.crop(box)
     px = fig.load(); xs = []
     for x in range(fig.width):
         for y in range(fig.height):
@@ -68,5 +101,5 @@ def shrink(f, k):
 
 
 for i, f in enumerate(order, 1):
-    shrink(f, SCALE).save(os.path.join(OUT, "spin_%d.png" % i))
+    drop_debris(shrink(f, SCALE)).save(os.path.join(OUT, "spin_%d.png" % i))
 print("输出 %dx%d -> 缩放后 %dx%d" % (canvas_w, canvas_h, order[0].width * SCALE, order[0].height * SCALE))
