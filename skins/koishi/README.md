@@ -72,9 +72,9 @@ then sliced with `tools/slice_sheet.py`. The reference illustration itself is no
 ```
 python tools/slice_sheet.py skins/koishi/source/sheet_source.png --scale 3.2 --align
 python tools/slice_sheet.py skins/koishi/source/walk_source.png --cols 4 --rows 2 --scale 3.6 --align --names walk_4,walk_3,walk_2,walk_1,stroll_4,stroll_3,stroll_2,stroll_1
-python tools/slice_sheet.py skins/koishi/source/move_source.png --cols 4 --rows 3 --scale 3.0 --align --names=-,-,-,-,-,-,-,-,dizzy_1,roll_1,hop_2,hop_1
+python tools/slice_sheet.py skins/koishi/source/move_source.png --cols 4 --rows 3 --scale 2.7 --align --names=-,-,-,-,-,-,-,-,dizzy_1,roll_1,hop_2,hop_1
 python tools/slice_sheet.py skins/koishi/source/actions_source.png --cols 4 --rows 3 --scale 3.2 --align --names stretch_1,yawn_1,look_1,wave_1,wave_2,fish_1,fish_2,sit_1,dance_1,dance_2,dust_1,dust_2
 python tools/slice_sheet.py skins/koishi/source/peek_source.png --cols 3 --rows 2 --per-row --scale 4.4 --names peek_side_1,peek_side_2,peek_side_oops_1,peek_top_1,peek_top_2,peek_top_oops_1
 python skins/koishi/source/spin_frames.py skins/koishi/source/spin_source.png skins/koishi
-python tools/slice_sheet.py skins/koishi/source/extra_source.png --cols 3 --rows 2 --each --scale 3.8 --align --names back_1,cover_1,rps_rock_1,rps_scissors_1,rps_paper_1,shy_1
+python tools/slice_sheet.py skins/koishi/source/extra_source.png --cols 3 --rows 2 --each --scale 4.06 --align --names back_1,cover_1,rps_rock_1,rps_scissors_1,rps_paper_1,shy_1
 ```

@@ -16,7 +16,7 @@ except ImportError:
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else "spin_source.png"
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCALE = 0.32
+SCALE = 0.305
 im = Image.open(SRC).convert("RGBA")
 from collections import deque
 
