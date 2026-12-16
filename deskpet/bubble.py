@@ -15,6 +15,28 @@ from deskpet.card import cloud, overlay_window
 from deskpet.theme import BUBBLE, BUBBLE_HINT, BUBBLE_TEXT, FONT, KEY
 
 TAIL, GAP = 10, 6          # 气泡尾巴长度、气泡和她之间的空隙
+MAX_W = 430                # 气泡最宽多少像素，字再长就折行
+PAD = 44                   # 文字左右留白（云朵的鼓包）
+
+
+def _wrap(f, text, max_px):
+    """按像素宽度折行：中文没有空格按字折；英文行优先在空格处断。"""
+    out = []
+    for para in text.split("\n"):
+        cur = ""
+        for ch in para:
+            if cur and f.measure(cur + ch) > max_px:
+                cut = cur.rfind(" ")
+                if ch != " " and 0 < cut and f.measure(cur[:cut]) > max_px * 0.5:
+                    out.append(cur[:cut])
+                    cur = cur[cut + 1:] + ch
+                else:
+                    out.append(cur)
+                    cur = ch
+            else:
+                cur += ch
+        out.append(cur)
+    return out
 
 
 class SpeechBubble:
@@ -48,10 +70,14 @@ class SpeechBubble:
         self.urgent = it["kind"] == "sign"
         self.closable = not self.urgent and not it.get("on_yes")
         f = tkfont.Font(font=self._font())
+        extra = 16 if self.closable else 0
         lines = text.split("\n") or [""]
+        if max(f.measure(ln) for ln in lines) > MAX_W - PAD - extra:
+            lines = _wrap(f, text, MAX_W - PAD - extra)       # 一行放不下：折行，不然字伸出云朵
+        self.shown = "\n".join(lines)
         tw = max(f.measure(ln) for ln in lines)
         th = f.metrics("linespace") * len(lines)
-        bw = int(min(max(tw + 44 + (16 if self.closable else 0), 120), 430))
+        bw = int(min(max(tw + PAD + extra, 120), MAX_W))
         bh = int(th + 26)
         # 尾巴长度跟着这一侧算：朝上的尾巴会伸进「她头顶以上」那段空间，得让出来，
         # 不然算「上面放得下吗」会算错，气泡贴到她的脚边
@@ -119,7 +145,7 @@ class SpeechBubble:
         c = self.canvas
         c.delete("all")
         cloud(c, 4, 4, bw - 4, bh - 4, tail=tail)
-        lbl = tk.Label(c, text=it["text"], bg=BUBBLE, fg=BUBBLE_TEXT, font=self._font(),
+        lbl = tk.Label(c, text=getattr(self, "shown", it["text"]), bg=BUBBLE, fg=BUBBLE_TEXT, font=self._font(),
                        justify="left", anchor="w", cursor="hand2")
         c.create_window(20, bh / 2, window=lbl, anchor="w")
         lbl.bind("<Button-1>", lambda e, it=it: p.activate(it))
